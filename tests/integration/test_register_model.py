@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import mlflow
+import numpy as np
 import pytest
 from torch import nn
 
@@ -115,3 +116,22 @@ def test_register_rejects_unknown_alias(uri, tmp_path):
         register_model.register(
             mlflow.MlflowClient(), "x", _thresholds_file(tmp_path, "x"), alias="dev"
         )
+
+
+def test_service_loads_registered_model_with_its_thresholds(uri, tmp_path):
+    from ecg.serving import bento_service
+
+    assert bento_service.THRESHOLDS_TAG == register_model.THRESHOLDS_TAG
+
+    run_id = _logged_run(uri)
+    register_model.register(
+        mlflow.MlflowClient(), run_id, _thresholds_file(tmp_path, run_id)
+    )
+
+    loaded = bento_service.load_from_registry(tracking_uri=uri)
+
+    assert loaded.version == "1"
+    assert loaded.thresholds == THRESHOLDS
+    signal = np.random.default_rng(0).normal(0, 0.1, size=(1000, 12))
+    probabilities, predictions = bento_service.predict_record(loaded, signal)
+    assert list(probabilities) == list(predictions) == list(THRESHOLDS)

@@ -153,17 +153,19 @@ nghĩa là bạn chưa kích hoạt venv.
 
 ## 6. Chạy kiểm thử
 
-Kiểm thử đơn vị dùng dữ liệu tổng hợp nhỏ, không cần tải PTB-XL:
+Kiểm thử dùng dữ liệu tổng hợp nhỏ, model giả và MLflow SQLite tạm, không cần tải PTB-XL
+và không cần MLflow server. Đây cũng là các lệnh CI chạy (mục 16):
 
 ```bash
-PYTHONPATH=src pytest -q tests/unit
-ruff check src tests
-ruff format --check src tests
+export MLFLOW_DISABLE_TELEMETRY=true DO_NOT_TRACK=1
+ruff check src tests scripts flows
+ruff format --check src tests scripts flows
+PYTHONPATH=src pytest -q
 ```
 
-Đạt khi: `19 passed`, `All checks passed!`, và `ruff format --check` báo các file đã đúng
-định dạng. Các test này dùng dữ liệu giả lập nên không thay thế bước khảo sát trên dữ liệu
-thật ở mục 8.
+Đạt khi: `All checks passed!`, `ruff format --check` báo các file đã đúng định dạng, và
+`pytest` không có test `failed` hay `error`. Các test này dùng dữ liệu giả lập nên không thay
+thế bước khảo sát trên dữ liệu thật ở mục 8.
 
 ## 7. Lấy dữ liệu PTB-XL v1.0.3 qua DVC
 
@@ -589,7 +591,7 @@ Hai image build từ gốc repo. `.dockerignore` chỉ cho `requirements/`, `src
 | Image | Dockerfile | Dùng để |
 |---|---|---|
 | `ecg-train:dev` | `docker/Dockerfile.train` | Chạy `ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate` trên CPU |
-| `ecg-serve:dev` | `docker/Dockerfile.serve` | Chạy API FastAPI (cổng 8000 trong container) |
+| `ecg-serve:dev` | `docker/Dockerfile.serve` | Chạy service dự đoán BentoML (mục 18), cổng 8000 |
 
 Cả hai dùng `python:3.12.16-slim-bookworm`, cài torch bản CPU từ `https://download.pytorch.org/whl/cpu` rồi cài `requirements/dev.txt`, và chạy bằng user không phải root.
 
@@ -619,16 +621,24 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
 
 Tham số đầu tiên sau tên image là module cần chạy (`ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate`); phần sau giống hệt khi chạy trên máy. Chạy test trong container: thay module bằng `pytest -q -p no:cacheprovider tests` và mount thêm `-v "$PWD/tests:/app/tests:ro"`.
 
-### 15.3 Chạy API
+### 15.3 Chạy service dự đoán
+
+Cần MLflow server đang chạy (mục 9) và model đã đăng ký alias `staging` (mục 17). Container
+dùng mạng của máy (`--network host`) để tới MLflow ở `127.0.0.1:5000`; lệnh chạy thêm
+`--host 127.0.0.1` để service chỉ nghe trên máy, không mở ra ngoài.
 
 ```bash
-docker run -d --name ecg-api -p 127.0.0.1:8000:8000 ecg-serve:dev
-curl -s http://127.0.0.1:8000/health; echo
+docker run -d --name ecg-api --network host ecg-serve:dev \
+  bentoml serve ecg.serving.bento_service:ECGService --host 127.0.0.1 --port 8000
+sleep 30
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/readyz
 docker inspect --format '{{.State.Health.Status}}' ecg-api
+docker logs --tail 20 ecg-api
 docker rm -f ecg-api
 ```
 
-`/health` trả `{"status":"ok"}`; trạng thái health chuyển sang `healthy` sau khoảng 30 giây. Cổng chỉ mở trên `127.0.0.1` của máy.
+`/readyz` trả `200` khi model đã nạp xong; trạng thái health chuyển sang `healthy` sau khoảng
+30 giây. Gọi `/predict` như mục 18.2.
 
 ## 16. Kiểm tra tự động (GitHub Actions)
 
@@ -706,3 +716,62 @@ mục Models, `ecg_classifier`: version mang alias và tag `thresholds_artifact`
 
 Mỗi lần train lại: chọn lại ngưỡng trên fold 9 cho run mới, rồi đăng ký run mới. Version cũ vẫn
 nằm trong Registry, chuyển alias về version cũ là quay lại được.
+
+## 18. Service dự đoán (BentoML)
+
+`src/ecg/serving/bento_service.py` là service BentoML. Lúc khởi động, service nạp version
+đang mang alias trong Model Registry (mục 17) cùng file ngưỡng đi kèm version đó.
+
+| Endpoint | Mô tả |
+|---|---|
+| `POST /predict` | Nhận một bản ghi WFDB: 2 file `dat` (`.dat`) và `hea` (`.hea`), dạng multipart |
+| `GET /livez` | Service còn chạy |
+| `GET /readyz` | Service sẵn sàng nhận request (model đã nạp) |
+
+Bản ghi phải giống dữ liệu train: 100 Hz, 10 giây (1000 mẫu), 12 đạo trình, như các file
+`records100/` của PTB-XL. Tín hiệu được tiền xử lý bằng `preprocess_ecg` giống lúc train.
+
+Kết quả của `/predict`:
+
+```json
+{
+  "probabilities": {"NORM": 0.0, "MI": 0.0, "STTC": 0.0, "CD": 0.0, "HYP": 0.0},
+  "predictions": {"NORM": false, "MI": false, "STTC": false, "CD": false, "HYP": false},
+  "thresholds": {"NORM": 0.0, "MI": 0.0, "STTC": 0.0, "CD": 0.0, "HYP": 0.0},
+  "model_version": "1",
+  "latency_ms": 0.0,
+  "disclaimer": "..."
+}
+```
+
+`probabilities` là xác suất từng lớp; `predictions` là nhãn sau khi so với ngưỡng riêng của lớp
+(`thresholds`, đi kèm version model); `model_version` là version trong Registry; `latency_ms` là
+thời gian xử lý trong service, không gồm thời gian truyền file.
+
+| Mã | Khi nào |
+|---|---|
+| 200 | Dự đoán thành công |
+| 400 | Thiếu file `dat` hoặc `hea` |
+| 422 | Bản ghi không đọc được hoặc khác dữ liệu train (tần số, độ dài, số đạo trình) |
+
+### 18.1 Chạy cục bộ
+
+Từ gốc repo, venv đã kích hoạt, MLflow server đang chạy:
+
+```bash
+export MLFLOW_DISABLE_TELEMETRY=true DO_NOT_TRACK=1
+PYTHONPATH=src bentoml serve ecg.serving.bento_service:ECGService --host 127.0.0.1 --port 8000
+```
+
+Biến môi trường: `MLFLOW_TRACKING_URI` (mặc định `http://127.0.0.1:5000`), `ECG_MODEL_NAME`
+(mặc định `ecg_classifier`), `ECG_MODEL_ALIAS` (mặc định `staging`). Đổi alias hoặc đăng ký
+version mới thì khởi động lại service để nạp lại.
+
+### 18.2 Gọi `/predict`
+
+Ví dụ với một bản ghi PTB-XL đã tải qua DVC (mục 7):
+
+```bash
+REC=data/raw/ptb-xl/records100/00000/00001_lr
+curl -s -F dat=@$REC.dat -F hea=@$REC.hea http://127.0.0.1:8000/predict
+```

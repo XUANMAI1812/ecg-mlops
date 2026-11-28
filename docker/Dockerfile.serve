@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# Môi trường phục vụ dự đoán: FastAPI chạy bằng uvicorn, cổng 8000 trong container.
-# Tuần 5 chỉ có GET /health; /predict và nạp model từ MLflow làm ở tuần 7.
+# Môi trường phục vụ dự đoán: service BentoML (src/ecg/serving/bento_service.py),
+# cổng 8000 trong container. Model nạp từ MLflow Model Registry lúc khởi động, địa chỉ
+# MLflow lấy từ biến môi trường MLFLOW_TRACKING_URI.
 # Build và chạy: docs/setup.md mục 15.
 
 ARG PYTHON_IMAGE=python:3.12.16-slim-bookworm
@@ -35,5 +36,5 @@ RUN useradd --no-create-home --shell /usr/sbin/nologin --uid 10001 app
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
-CMD ["uvicorn", "ecg.serving.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+CMD ["bentoml", "serve", "ecg.serving.bento_service:ECGService", "--host", "0.0.0.0", "--port", "8000"]
