@@ -1,0 +1,47 @@
+# Triển khai trên EC2: MLflow (tracking + Model Registry) và service BentoML (api).
+# File này được chép lên máy triển khai thành ~/mlflow/compose.yaml; dữ liệu MLflow nằm
+# ở ./mlflow_data cạnh file. Hai service chỉ nghe 127.0.0.1, truy cập qua SSH tunnel.
+# Image api (ecg-serve) build từ docker/Dockerfile.serve và nạp sẵn vào máy, không pull.
+# Hướng dẫn: docs/setup.md, mục "Triển khai trên EC2".
+name: ecg-mlops
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.17.2@sha256:2cc40b3208991940d824d04f339833a0b69507569012aa5ec545690608602fc0
+    user: "1000:1000"
+    environment:
+      HOME: /tmp
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    # --allowed-hosts thay hẳn danh sách mặc định: giữ localhost/127.0.0.1 cho SSH tunnel
+    # và healthcheck, thêm mlflow:5000 để api gọi bằng tên service.
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:////mlflow/mlflow_data/mlflow.db
+      --artifacts-destination /mlflow/mlflow_data/artifacts
+      --host 0.0.0.0 --port 5000 --workers 1
+      --allowed-hosts mlflow:5000,localhost:*,127.0.0.1:*
+    volumes:
+      - ./mlflow_data:/mlflow/mlflow_data
+    ports:
+      - "127.0.0.1:5000:5000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  api:
+    image: ${ECG_SERVE_IMAGE:-ecg-serve:dev}
+    pull_policy: never
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      ECG_MODEL_NAME: ecg_classifier
+      ECG_MODEL_ALIAS: ${ECG_MODEL_ALIAS:-staging}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
