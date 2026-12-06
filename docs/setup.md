@@ -775,3 +775,28 @@ Ví dụ với một bản ghi PTB-XL đã tải qua DVC (mục 7):
 REC=data/raw/ptb-xl/records100/00000/00001_lr
 curl -s -F dat=@$REC.dat -F hea=@$REC.hea http://127.0.0.1:8000/predict
 ```
+
+## 19. Triển khai trên EC2 (Docker Compose)
+
+Máy triển khai chạy hai service trong `docker/docker-compose.yml`: `mlflow` (tracking và
+Model Registry) và `api` (service BentoML, image build từ `docker/Dockerfile.serve`). Cả hai
+chỉ nghe `127.0.0.1` (MLflow cổng 5000, api cổng 8000); truy cập từ máy khác qua SSH tunnel.
+Prefect server và worker không chạy trên máy này. Không train trên máy này.
+
+1. Build image trên máy phát triển và chép sang máy triển khai:
+
+       docker build -f docker/Dockerfile.serve -t ecg-serve:dev .
+       docker save ecg-serve:dev | gzip -1 > ecg-serve.tar.gz
+       scp ecg-serve.tar.gz <may-trien-khai>:~/
+       ssh <may-trien-khai> 'docker load -i ecg-serve.tar.gz'
+
+2. Chép `docker/docker-compose.yml` thành `~/mlflow/compose.yaml` trên máy triển khai. Dữ
+   liệu MLflow nằm ở `~/mlflow/mlflow_data` (chủ sở hữu UID 1000).
+3. `cd ~/mlflow && docker compose up -d`. Service `api` chờ `mlflow` ở trạng thái healthy rồi
+   nạp `models:/ecg_classifier@staging`. Kiểm tra:
+
+       curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/readyz
+
+Biến môi trường: `ECG_SERVE_IMAGE` (mặc định `ecg-serve:dev`), `ECG_MODEL_ALIAS` (mặc định
+`staging`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
+(`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
