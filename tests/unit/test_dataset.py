@@ -98,12 +98,8 @@ def many_records(tmp_path, monkeypatch, fake_dataset_files):
             "ecg_id": list(range(1, 21)),
             "scp_codes": [{"NORM": 100.0}] * 20,
             "strat_fold": [1] * 10 + [9] * 10,
-            "filename_lr": [
-                f"fake/record{i}" for i in range(1, 21)
-            ],
-            "filename_hr": [
-                f"fake/record{i}_hr" for i in range(1, 21)
-            ],
+            "filename_lr": [f"fake/record{i}" for i in range(1, 21)],
+            "filename_hr": [f"fake/record{i}_hr" for i in range(1, 21)],
         }
     ).set_index("ecg_id")
 

@@ -1,4 +1,3 @@
-
 """Preprocess PTB-XL into one compressed NPZ file per stratified fold."""
 
 from __future__ import annotations
@@ -54,16 +53,14 @@ def preprocess_fold(
         expected_shape = (10 * target_rate, 12)
         if processed.shape != expected_shape:
             raise ValueError(
-                f"ecg_id={ecg_id}: shape {processed.shape}, "
-                f"kỳ vọng {expected_shape}"
+                f"ecg_id={ecg_id}: shape {processed.shape}, kỳ vọng {expected_shape}"
             )
 
         signals[position] = processed.T.astype(np.float32)
 
         if (position + 1) % 250 == 0 or position + 1 == len(fold_metadata):
             print(
-                f"Fold {fold}: {position + 1}/{len(fold_metadata)} "
-                f"records processed",
+                f"Fold {fold}: {position + 1}/{len(fold_metadata)} records processed",
                 flush=True,
             )
 
@@ -87,9 +84,7 @@ def main() -> None:
         description="Preprocess PTB-XL into 10 fold-specific NPZ files."
     )
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw/ptb-xl"))
-    parser.add_argument(
-        "--output-dir", type=Path, default=Path("data/processed")
-    )
+    parser.add_argument("--output-dir", type=Path, default=Path("data/processed"))
     parser.add_argument("--lowcut", type=float, default=0.5)
     parser.add_argument("--highcut", type=float, default=40.0)
     parser.add_argument("--order", type=int, default=4)
@@ -123,11 +118,10 @@ def main() -> None:
         )
 
     if args.fold is None:
-   	 print("Preprocessing completed for all 10 folds.", flush=True)
+        print("Preprocessing completed for all 10 folds.", flush=True)
     else:
-    	 print(f"Preprocessing completed for fold {args.fold}.", flush=True) 
+        print(f"Preprocessing completed for fold {args.fold}.", flush=True)
 
 
 if __name__ == "__main__":
     main()
-
