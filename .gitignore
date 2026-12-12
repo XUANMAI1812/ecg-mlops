@@ -19,3 +19,6 @@ optuna_data/
 # Local model training artifacts
 artifacts/
 mlflow.db
+
+# DVC processed data
+/data/processed/

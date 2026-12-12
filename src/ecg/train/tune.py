@@ -78,10 +78,14 @@ class InMemoryDataset(Dataset):
 
 
 def load_datasets(
-    data_dir: str, sample_n: int | None, seed: int, cache: bool
+    data_dir: str,
+    sample_n: int | None,
+    seed: int,
+    cache: bool,
+    processed_dir: str | None = None,
 ) -> tuple[Dataset, Dataset]:
     """Nạp fold 1-8 (train) và fold 9 (val) một lần cho cả study."""
-    sample = {"sample_n": sample_n, "seed": seed}
+    sample = {"sample_n": sample_n, "seed": seed, "processed_dir": processed_dir}
     train_ds = ECGDataset(data_dir, folds=TRAIN_FOLDS, **sample)
     val_ds = ECGDataset(data_dir, folds=VAL_FOLDS, **sample)
     if not cache:
@@ -155,6 +159,7 @@ def make_objective(
         output_dir = Path(args.output_root) / args.study_name / f"t{trial.number}"
         train_args = argparse.Namespace(
             data_dir=args.data_dir,
+            processed_dir=getattr(args, "processed_dir", None),
             output_dir=str(output_dir),
             model=args.model,
             epochs=args.epochs,
@@ -256,7 +261,11 @@ def run_study(
 
     if datasets is None:
         datasets = load_datasets(
-            args.data_dir, args.sample_n, args.seed, cache=not args.no_cache
+            args.data_dir,
+            args.sample_n,
+            args.seed,
+            cache=not args.no_cache,
+            processed_dir=getattr(args, "processed_dir", None),
         )
 
     with RunTracker(args.tracking_uri, args.experiment, args.study_name) as tracker:
@@ -328,6 +337,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Chỉ dùng N bản ghi mỗi tập train/val (mặc định: toàn bộ).",
     )
     run.add_argument("--data-dir", default="data/raw/ptb-xl")
+    run.add_argument(
+        "--processed-dir",
+        default=None,
+        help="Thư mục fold_<k>.npz (stage DVC preprocess); bỏ trống: đọc WFDB thô.",
+    )
     run.add_argument("--storage-dir", default=DEFAULT_STORAGE_DIR)
     run.add_argument(
         "--study-name",

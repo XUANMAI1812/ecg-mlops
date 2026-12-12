@@ -800,3 +800,27 @@ Prefect server và worker không chạy trên máy này. Không train trên máy
 Biến môi trường: `ECG_SERVE_IMAGE` (mặc định `ecg-serve:dev`), `ECG_MODEL_ALIAS` (mặc định
 `staging`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
 (`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
+
+## 20. Dữ liệu đã tiền xử lý (DVC stage `preprocess`)
+
+Stage `preprocess` trong `dvc.yaml` đọc `data/raw/ptb-xl`, chạy `scripts/preprocess_ptbxl.py`
+với tham số trong `params.yaml` và ghi `data/processed/fold_<k>.npz` (k = 1..10). Mỗi file có
+`signals` (N, 12, 1000) float32, `ecg_ids` (N,) int64 và các tham số đã dùng (`sampling_rate`,
+`lowcut`, `highcut`, `order`). Nhãn không lưu trong file, `ECGDataset` lấy từ metadata.
+
+Lấy dữ liệu có sẵn trên remote:
+
+    dvc pull data/processed
+
+Tạo lại sau khi đổi `params.yaml`, `src/ecg/data/preprocess.py` hoặc dữ liệu thô:
+
+    dvc repro preprocess
+    dvc push
+
+`params.yaml` phải trùng giá trị mặc định của `preprocess_ecg` (serving dùng giá trị mặc định);
+lệch thì `ECGDataset` báo lỗi khi đọc.
+
+Dùng khi train, tinh chỉnh, đánh giá: thêm `--processed-dir data/processed`. Bỏ trống thì đọc
+WFDB thô như trước.
+
+    PYTHONPATH=src python -m ecg.models.train --model cnn1d --processed-dir data/processed

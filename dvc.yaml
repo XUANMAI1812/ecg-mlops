@@ -1,0 +1,19 @@
+stages:
+  preprocess:
+    cmd: >-
+      PYTHONPATH=src python scripts/preprocess_ptbxl.py
+      --raw-dir data/raw/ptb-xl
+      --output-dir data/processed
+      --lowcut ${preprocess.lowcut}
+      --highcut ${preprocess.highcut}
+      --order ${preprocess.order}
+      --target-rate ${preprocess.target_rate}
+    deps:
+      - data/raw/ptb-xl
+      - scripts/preprocess_ptbxl.py
+      - src/ecg/data/load.py
+      - src/ecg/data/preprocess.py
+    params:
+      - preprocess
+    outs:
+      - data/processed
