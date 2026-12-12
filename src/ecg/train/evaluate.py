@@ -177,6 +177,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Bắt buộc khi --split test (fold 10 chỉ dùng cho đánh giá cuối).",
     )
     parser.add_argument("--data-dir", default="data/raw/ptb-xl")
+    parser.add_argument(
+        "--processed-dir",
+        default=None,
+        help="Thư mục fold_<k>.npz (stage DVC preprocess); bỏ trống: đọc WFDB thô.",
+    )
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument(
         "--sample-n",
@@ -329,6 +334,7 @@ def main(argv: list[str] | None = None) -> None:
         folds=folds,
         sample_n=args.sample_n,
         seed=args.seed,
+        processed_dir=args.processed_dir,
     )
     targets, probabilities = predict_probabilities(
         model,

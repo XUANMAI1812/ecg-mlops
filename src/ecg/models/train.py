@@ -153,6 +153,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", default="data/raw/ptb-xl")
     parser.add_argument(
+        "--processed-dir",
+        default=None,
+        help="Thư mục fold_<k>.npz (stage DVC preprocess); bỏ trống: đọc WFDB thô.",
+    )
+    parser.add_argument(
         "--output-dir",
         default=None,
         help="Thư mục lưu checkpoint và kết quả (mặc định: artifacts/<model>).",
@@ -220,7 +225,11 @@ def train(
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    sample = {"sample_n": args.sample_n, "seed": args.seed}
+    sample = {
+        "sample_n": args.sample_n,
+        "seed": args.seed,
+        "processed_dir": getattr(args, "processed_dir", None),
+    }
     if datasets is None:
         train_ds = ECGDataset(data_dir, folds=tuple(range(1, 9)), **sample)
         val_ds = ECGDataset(data_dir, folds=(9,), **sample)
@@ -281,6 +290,7 @@ def train(
             "seed": args.seed,
             "sample_n": args.sample_n if args.sample_n is not None else "all",
             "data_dir": str(data_dir),
+            "processed_dir": str(sample["processed_dir"]),
             "n_train": len(train_ds),
             "n_val": len(val_ds),
             "n_test": len(test_ds) if test_ds is not None else "skipped",

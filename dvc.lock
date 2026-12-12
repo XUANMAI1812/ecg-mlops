@@ -1,0 +1,37 @@
+schema: '2.0'
+stages:
+  preprocess:
+    cmd: PYTHONPATH=src python scripts/preprocess_ptbxl.py --raw-dir 
+      data/raw/ptb-xl --output-dir data/processed --lowcut 0.5 --highcut 40.0 
+      --order 4 --target-rate 100
+    deps:
+    - path: data/raw/ptb-xl
+      hash: md5
+      md5: 704f6129eed64ba9f0785804693b2e30.dir
+      size: 3181524022
+      nfiles: 87204
+    - path: scripts/preprocess_ptbxl.py
+      hash: md5
+      md5: 9a3422183befb3313da56d22b6798521
+      size: 4034
+    - path: src/ecg/data/load.py
+      hash: md5
+      md5: d730228367d0d580d1231f06a8ecac52
+      size: 5802
+    - path: src/ecg/data/preprocess.py
+      hash: md5
+      md5: b997ac26150ea749cc64bf89ef88e79e
+      size: 2987
+    params:
+      params.yaml:
+        preprocess:
+          lowcut: 0.5
+          highcut: 40.0
+          order: 4
+          target_rate: 100
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: e562e70b9fd4afc2f8062d763db9e925.dir
+      size: 972899712
+      nfiles: 10

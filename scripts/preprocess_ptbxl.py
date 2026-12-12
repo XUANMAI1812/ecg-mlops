@@ -69,6 +69,10 @@ def preprocess_fold(
         output_path,
         signals=signals,
         ecg_ids=ecg_ids,
+        sampling_rate=np.int64(target_rate),
+        lowcut=np.float64(lowcut),
+        highcut=np.float64(highcut),
+        order=np.int64(order),
     )
 
     print(

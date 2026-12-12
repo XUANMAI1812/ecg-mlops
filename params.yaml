@@ -1,0 +1,5 @@
+preprocess:
+  lowcut: 0.5
+  highcut: 40.0
+  order: 4
+  target_rate: 100
