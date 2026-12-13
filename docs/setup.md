@@ -488,16 +488,17 @@ Liệt kê các flow run gần nhất kèm trạng thái (dùng cho tiêu chí "
 
 ## 13. Flow huấn luyện `ecg-train-pipeline` (Prefect)
 
-`flows/train_pipeline.py` chạy bốn task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
+`flows/train_pipeline.py` chạy năm task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
 
-1. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Tiền xử lý tín hiệu (lọc, resample, chuẩn hoá từng bản ghi) chạy trong `ECGDataset` khi đọc dữ liệu, nên flow chưa có bước tiền xử lý riêng.
-2. `train`: chạy `python -m ecg.models.train`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
-3. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó.
-4. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
+1. `prepare_data` (chỉ khi `processed=true`, mặc định): chạy `dvc pull` (mục 7), rồi `dvc status preprocess`. Stage `preprocess` đã cũ (đổi `params.yaml`, code tiền xử lý hoặc dữ liệu thô) thì chạy `dvc repro preprocess` (mục 20). `dvc pull` lỗi (ví dụ remote chưa có bản processed mới) thì flow ghi cảnh báo và để `dvc status` quyết định. Sau khi tạo lại dữ liệu, flow nhắc chạy `dvc push`; flow không tự push.
+2. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Nhãn và `strat_fold` luôn đọc từ đây, kể cả khi dùng dữ liệu processed.
+3. `train`: chạy `python -m ecg.models.train`, thêm `--processed-dir data/processed` khi `processed=true`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
+4. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), cùng `--processed-dir` với `train`, ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó.
+5. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
 
 Flow không đánh giá fold 10. Metric test do `train.py` tự tính như trước.
 
-Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu.
+Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`, `processed=true`, `processed_dir=data/processed`. `processed=false` bỏ bước DVC và đọc WFDB thô, tiền xử lý từng bản ghi khi đọc như trước. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu.
 
 Cần có: MLflow server, Prefect server và worker của pool `ecg-local` đang chạy (mục 12.3).
 
@@ -521,6 +522,8 @@ prefect deployment run 'ecg-train-pipeline/sample' --watch
 prefect deployment run 'ecg-train-pipeline/sample' -p model=resnet1d --watch
 # Toàn bộ dữ liệu, 2 epoch
 prefect deployment run 'ecg-train-pipeline/sample' -p sample_n=null -p epochs=2 --watch
+# Đọc WFDB thô, không dùng DVC
+prefect deployment run 'ecg-train-pipeline/sample' -p processed=false --watch
 ```
 
 Giá trị sau `-p` được đọc theo JSON, nên `null` nghĩa là không lấy mẫu. `--watch` chờ đến khi flow kết thúc. Lệnh trả mã 0 khi `Completed` và mã 1 khi `Failed`.
@@ -837,6 +840,7 @@ lệch thì `ECGDataset` báo lỗi khi đọc.
 
 Dùng khi train, tinh chỉnh, đánh giá: thêm `--processed-dir data/processed`. Bỏ trống thì đọc
 WFDB thô như trước.
+Flow `ecg-train-pipeline` tự làm việc này (mục 13).
 
     PYTHONPATH=src python -m ecg.models.train --model cnn1d --processed-dir data/processed
 
