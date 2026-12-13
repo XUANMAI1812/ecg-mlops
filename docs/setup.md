@@ -659,6 +659,9 @@ Job `lint-test`:
 Test dùng dữ liệu giả lập và MLflow SQLite trong thư mục tạm, nên CI không cần dữ liệu PTB-XL,
 không cần MLflow server và không dùng secret nào.
 
+Push lên `main` còn chạy thêm: job `docker` đẩy image serving lên ECR, job `deploy` triển khai
+lên EC2 (mục 21).
+
 Job `docker`:
 
 | Bước | Nội dung |
@@ -790,12 +793,15 @@ Model Registry) và `api` (service BentoML, image build từ `docker/Dockerfile.
 chỉ nghe `127.0.0.1` (MLflow cổng 5000, api cổng 8000); truy cập từ máy khác qua SSH tunnel.
 Prefect server và worker không chạy trên máy này. Không train trên máy này.
 
-1. Build image trên máy phát triển và chép sang máy triển khai:
+1. Image `ecg-serve` lấy từ ECR: CI đẩy lên mỗi lần push vào `main` và tự deploy (mục 21).
+   Khi cần dùng image build tại máy thay vì ECR (thử nhanh, không có mạng tới ECR):
 
        docker build -f docker/Dockerfile.serve -t ecg-serve:dev .
        docker save ecg-serve:dev | gzip -1 > ecg-serve.tar.gz
        scp ecg-serve.tar.gz <may-trien-khai>:~/
        ssh <may-trien-khai> 'docker load -i ecg-serve.tar.gz'
+
+   rồi chạy với `ECG_SERVE_REPO=ecg-serve ECG_SERVE_TAG=dev docker compose up -d api`.
 
 2. Chép `docker/docker-compose.yml` thành `~/mlflow/compose.yaml` trên máy triển khai. Dữ
    liệu MLflow nằm ở `~/mlflow/mlflow_data` (chủ sở hữu UID 1000).
@@ -804,7 +810,9 @@ Prefect server và worker không chạy trên máy này. Không train trên máy
 
        curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/readyz
 
-Biến môi trường: `ECG_SERVE_IMAGE` (mặc định `ecg-serve:dev`), `ECG_MODEL_ALIAS` (mặc định
+Biến môi trường (đặt trong `~/mlflow/.env`): `ECG_SERVE_REPO` (mặc định `ecg-serve`; trên máy
+triển khai là `<account>.dkr.ecr.<region>.amazonaws.com/ecg-serve`), `ECG_SERVE_TAG` (mặc định
+`main`; `scripts/deploy_ec2.sh` ghi tag `sha-...` đang chạy), `ECG_MODEL_ALIAS` (mặc định
 `staging`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
 (`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
 
@@ -831,3 +839,33 @@ Dùng khi train, tinh chỉnh, đánh giá: thêm `--processed-dir data/processe
 WFDB thô như trước.
 
     PYTHONPATH=src python -m ecg.models.train --model cnn1d --processed-dir data/processed
+
+## 21. Triển khai tự động (ECR, SSM Run Command)
+
+Mỗi lần push lên `main` (thường là merge một Pull Request), sau khi `lint-test` và `docker` xanh:
+
+1. Job `docker` đẩy image serving lên ECR repo `ecg-serve` với tag `sha-<7 ký tự commit>`.
+   Tag `sha-...` không ghi đè được; ECR giữ 5 image gần nhất.
+2. Job `deploy` kiểm trạng thái máy triển khai. Máy đang tắt thì bỏ qua (không tự bật máy).
+   Máy đang chạy thì gửi lệnh qua SSM Run Command: `deploy.sh sha-...` chạy bằng user `ubuntu`.
+3. `deploy.sh` (bản trong repo: `scripts/deploy_ec2.sh`) đăng nhập ECR bằng IAM role của máy,
+   kéo image, ghi `ECG_SERVE_TAG` vào `.env`, chạy lại `api`, chờ `/readyz` trả 200 (tối đa 180
+   giây), rồi gửi `/predict` với bản ghi mẫu `smoke/00001_lr.dat`, `.hea` và kiểm đủ 6 trường.
+   Kiểm tra lỗi thì ghi lại tag cũ, chạy lại bản cũ và báo lỗi; job `deploy` đỏ.
+4. Deploy thành công (hoặc máy tắt) thì gắn tag `main` cho image này.
+
+Quyền AWS của workflow lấy bằng OIDC (`aws-actions/configure-aws-credentials`), không lưu access
+key trong GitHub; role chỉ nhận token của nhánh `main`. Biến Actions (Settings, Secrets and
+variables, Actions, Variables): `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
+Máy triển khai không mở thêm cổng nào; SSM Agent kết nối ra ngoài.
+
+Trên máy triển khai (thư mục `~/mlflow/`): `compose.yaml` (chép từ `docker/docker-compose.yml`),
+`deploy.sh` (chép từ `scripts/deploy_ec2.sh`), `.env` có `ECG_SERVE_REPO`, thư mục `smoke/` có
+bản ghi mẫu. Hai file chép tay khi đổi trong repo; workflow không tự cập nhật chúng.
+
+Deploy bằng tay (sau khi bật máy, hoặc quay về một bản cũ):
+
+    ssh <may-trien-khai> 'bash ~/mlflow/deploy.sh'                # bản mới nhất (tag main)
+    ssh <may-trien-khai> 'bash ~/mlflow/deploy.sh sha-1234abc'    # một bản cụ thể
+
+Xem bản đang chạy: `ssh <may-trien-khai> 'grep ECG_SERVE_TAG ~/mlflow/.env'`.
