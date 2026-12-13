@@ -65,7 +65,6 @@ async def serve_ui(request):
     return FileResponse(STATIC_DIR / "index.html")
 
 
-
 class Predictor(Protocol):
     def predict(self, data: np.ndarray) -> Any: ...
 
