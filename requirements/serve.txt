@@ -1,0 +1,18 @@
+# Thư viện cho image serving (docker/Dockerfile.serve) và phần dùng chung với train.
+# requirements/dev.txt cài file này trước rồi thêm công cụ phát triển, huấn luyện.
+# Thêm thư viện mà service dự đoán cần lúc chạy vào đây, không thêm vào dev.txt.
+numpy==2.5.3
+pandas==3.0.6
+scipy==1.18.1
+# wfdb và mlflow cần matplotlib
+wfdb==4.3.1
+matplotlib==3.11.2
+torch==2.14.1
+# torch cần setuptools; index torch CPU kèm bản cũ có lỗ hổng, pin bản mới từ PyPI
+setuptools==84.2.1
+scikit-learn==1.9.1
+mlflow==3.17.2
+bentoml==1.4.40
+# mlflow và bentoml cần fastapi, uvicorn; pin để image serve không tự lấy bản khác
+fastapi==0.143.3
+uvicorn==0.54.0
