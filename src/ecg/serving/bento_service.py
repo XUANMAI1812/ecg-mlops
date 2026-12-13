@@ -37,6 +37,9 @@ import numpy as np
 import torch
 import wfdb
 from bentoml.exceptions import UnprocessableEntity
+from starlette.applications import Starlette
+from starlette.responses import FileResponse
+from starlette.routing import Route
 
 from ecg.data.labels import SUPERCLASSES
 from ecg.data.load import validate_signal
@@ -54,6 +57,13 @@ DISCLAIMER = (
     "không dùng để chẩn đoán."
 )
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+async def serve_ui(request):
+    return FileResponse(STATIC_DIR / "index.html")
+
 
 
 class Predictor(Protocol):
@@ -191,3 +201,13 @@ class ECGService:
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
             "disclaimer": DISCLAIMER,
         }
+
+
+# Giao diện demo được phục vụ cùng BentoML service tại /ui.
+ui_app = Starlette(
+    routes=[
+        Route("/", endpoint=serve_ui, methods=["GET"]),
+    ]
+)
+
+ECGService.mount_asgi_app(ui_app, path="/ui", name="ecg-ui")
