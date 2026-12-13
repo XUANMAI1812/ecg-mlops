@@ -593,7 +593,9 @@ Hai image build từ gốc repo. `.dockerignore` chỉ cho `requirements/`, `src
 | `ecg-train:dev` | `docker/Dockerfile.train` | Chạy `ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate` trên CPU |
 | `ecg-serve:dev` | `docker/Dockerfile.serve` | Chạy service dự đoán BentoML (mục 18), cổng 8000 |
 
-Cả hai dùng `python:3.12.16-slim-bookworm`, cài torch bản CPU từ `https://download.pytorch.org/whl/cpu` rồi cài `requirements/dev.txt`, và chạy bằng user không phải root.
+Cả hai dùng `python:3.12.16-slim-bookworm`, cập nhật gói Debian lên bản vá mới nhất (`apt-get upgrade`), cài torch bản CPU từ `https://download.pytorch.org/whl/cpu`, và chạy bằng user không phải root. Image serving chỉ cài `requirements/serve.txt` (thư viện service cần lúc chạy); image huấn luyện cài `requirements/dev.txt` (gồm `serve.txt` cộng công cụ phát triển, huấn luyện). Thư viện mới cho service thêm vào `serve.txt`.
+
+Khi build lại để lấy bản vá Debian mới, thêm `--pull --no-cache` để Docker không dùng lại lớp cũ.
 
 ### 15.1 Build
 
@@ -649,7 +651,7 @@ Job `lint-test`:
 
 | Bước | Lệnh |
 |---|---|
-| Cài thư viện | torch bản CPU từ `https://download.pytorch.org/whl/cpu`, sau đó `requirements/dev.txt`, rồi `pip check` |
+| Cài thư viện | torch bản CPU từ `https://download.pytorch.org/whl/cpu`, sau đó `requirements/dev.txt` (gồm `serve.txt`), rồi `pip check` |
 | Code style | `ruff check src tests scripts flows` |
 | Định dạng | `ruff format --check src tests scripts flows` |
 | Test | `PYTHONPATH=src pytest -q` |
@@ -664,17 +666,22 @@ Job `docker`:
 | hadolint | Kiểm tra `docker/Dockerfile.train`, `docker/Dockerfile.serve`; chỉ lỗi mức error làm job đỏ |
 | Build | Build `ecg-train:ci` và `ecg-serve:ci` (mục 15); image không push lên registry |
 | Kiểm tra torch | Image train phải có torch bản `+cpu`, `cuda None` |
+| Kiểm tra image serving | Import được `ecg.serving.bento_service` (không thiếu thư viện) và không có prefect, optuna, dvc, pytest, ruff |
 | Trivy | Quét lỗ hổng CRITICAL và HIGH của 2 image; bảng tóm tắt hiện ở trang Summary của lần chạy |
 
 Với Pull Request, job `docker` chỉ build và quét khi PR đổi `docker/`, `requirements/`, `src/`,
-`scripts/`, `.dockerignore` hoặc `.github/workflows/ci.yml`; PR khác chỉ chạy hadolint, job
+`scripts/`, `.dockerignore`, `.trivyignore` hoặc `.github/workflows/ci.yml`; PR khác chỉ chạy hadolint, job
 vẫn xanh. Push lên `main` luôn build và quét. hadolint và Trivy tải bản phát hành cố định từ
 GitHub và kiểm tra SHA-256 trước khi chạy.
 
-Trivy chặn lỗ hổng CRITICAL đã có bản vá: có lỗ hổng như vậy thì job `docker` đỏ. Lỗ hổng HIGH
-và lỗ hổng chưa có bản vá chỉ báo cáo ở trang Summary. Ngưỡng chốt 2026-11-22 theo số liệu lần
-chạy đầu: cả 2 image có CRITICAL có bản vá 0, HIGH có bản vá 4 (chi tiết ở bảng trong log
-bước quét).
+Trivy chặn lỗ hổng CRITICAL và HIGH đã có bản vá: có lỗ hổng như vậy thì job `docker` đỏ. Lỗ
+hổng chưa có bản vá chỉ báo cáo ở trang Summary. Lỗ hổng bỏ qua có chủ đích ghi trong
+`.trivyignore` ở gốc repo, mỗi mục có lý do và hạn xem lại (`exp:YYYY-MM-DD`); quá hạn thì
+Trivy báo lại và job đỏ. Danh sách bỏ qua in ở trang Summary.
+
+Khi job đỏ vì lỗ hổng mới: xem bảng trong log bước quét (cột Library, Installed, Fixed). Gói
+Debian thì build lại để lấy bản vá; gói Python thì nâng pin trong `requirements/`. Chỉ thêm vào
+`.trivyignore` khi không nâng được và lỗ hổng không ảnh hưởng tới cách dự án dùng gói đó.
 
 Nhánh `main` được bảo vệ: chỉ thay đổi qua Pull Request, và các check bắt buộc phải xanh thì mới
 merge được. Trước khi push, chạy cùng các lệnh của `lint-test` ở máy (venv đã kích hoạt):
