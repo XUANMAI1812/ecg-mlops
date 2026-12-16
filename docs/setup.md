@@ -488,16 +488,17 @@ Liệt kê các flow run gần nhất kèm trạng thái (dùng cho tiêu chí "
 
 ## 13. Flow huấn luyện `ecg-train-pipeline` (Prefect)
 
-`flows/train_pipeline.py` chạy bốn task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
+`flows/train_pipeline.py` chạy năm task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
 
-1. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Tiền xử lý tín hiệu (lọc, resample, chuẩn hoá từng bản ghi) chạy trong `ECGDataset` khi đọc dữ liệu, nên flow chưa có bước tiền xử lý riêng.
-2. `train`: chạy `python -m ecg.models.train`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
-3. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó.
-4. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
+1. `prepare_data` (chỉ khi `processed=true`, mặc định): chạy `dvc pull` (mục 7), rồi `dvc status preprocess`. Stage `preprocess` đã cũ (đổi `params.yaml`, code tiền xử lý hoặc dữ liệu thô) thì chạy `dvc repro preprocess` (mục 20). `dvc pull` lỗi (ví dụ remote chưa có bản processed mới) thì flow ghi cảnh báo và để `dvc status` quyết định. Sau khi tạo lại dữ liệu, flow nhắc chạy `dvc push`; flow không tự push.
+2. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Nhãn và `strat_fold` luôn đọc từ đây, kể cả khi dùng dữ liệu processed.
+3. `train`: chạy `python -m ecg.models.train`, thêm `--processed-dir data/processed` khi `processed=true`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
+4. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), cùng `--processed-dir` với `train`, ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó.
+5. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
 
 Flow không đánh giá fold 10. Metric test do `train.py` tự tính như trước.
 
-Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu.
+Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`, `processed=true`, `processed_dir=data/processed`. `processed=false` bỏ bước DVC và đọc WFDB thô, tiền xử lý từng bản ghi khi đọc như trước. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu.
 
 Cần có: MLflow server, Prefect server và worker của pool `ecg-local` đang chạy (mục 12.3).
 
@@ -521,6 +522,8 @@ prefect deployment run 'ecg-train-pipeline/sample' --watch
 prefect deployment run 'ecg-train-pipeline/sample' -p model=resnet1d --watch
 # Toàn bộ dữ liệu, 2 epoch
 prefect deployment run 'ecg-train-pipeline/sample' -p sample_n=null -p epochs=2 --watch
+# Đọc WFDB thô, không dùng DVC
+prefect deployment run 'ecg-train-pipeline/sample' -p processed=false --watch
 ```
 
 Giá trị sau `-p` được đọc theo JSON, nên `null` nghĩa là không lấy mẫu. `--watch` chờ đến khi flow kết thúc. Lệnh trả mã 0 khi `Completed` và mã 1 khi `Failed`.
@@ -593,7 +596,9 @@ Hai image build từ gốc repo. `.dockerignore` chỉ cho `requirements/`, `src
 | `ecg-train:dev` | `docker/Dockerfile.train` | Chạy `ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate` trên CPU |
 | `ecg-serve:dev` | `docker/Dockerfile.serve` | Chạy service dự đoán BentoML (mục 18), cổng 8000 |
 
-Cả hai dùng `python:3.12.16-slim-bookworm`, cài torch bản CPU từ `https://download.pytorch.org/whl/cpu` rồi cài `requirements/dev.txt`, và chạy bằng user không phải root.
+Cả hai dùng `python:3.12.16-slim-bookworm`, cập nhật gói Debian lên bản vá mới nhất (`apt-get upgrade`), cài torch bản CPU từ `https://download.pytorch.org/whl/cpu`, và chạy bằng user không phải root. Image serving chỉ cài `requirements/serve.txt` (thư viện service cần lúc chạy); image huấn luyện cài `requirements/dev.txt` (gồm `serve.txt` cộng công cụ phát triển, huấn luyện). Thư viện mới cho service thêm vào `serve.txt`.
+
+Khi build lại để lấy bản vá Debian mới, thêm `--pull --no-cache` để Docker không dùng lại lớp cũ.
 
 ### 15.1 Build
 
@@ -649,13 +654,16 @@ Job `lint-test`:
 
 | Bước | Lệnh |
 |---|---|
-| Cài thư viện | torch bản CPU từ `https://download.pytorch.org/whl/cpu`, sau đó `requirements/dev.txt`, rồi `pip check` |
+| Cài thư viện | torch bản CPU từ `https://download.pytorch.org/whl/cpu`, sau đó `requirements/dev.txt` (gồm `serve.txt`), rồi `pip check` |
 | Code style | `ruff check src tests scripts flows` |
 | Định dạng | `ruff format --check src tests scripts flows` |
 | Test | `PYTHONPATH=src pytest -q` |
 
 Test dùng dữ liệu giả lập và MLflow SQLite trong thư mục tạm, nên CI không cần dữ liệu PTB-XL,
 không cần MLflow server và không dùng secret nào.
+
+Push lên `main` còn chạy thêm: job `docker` đẩy image serving lên ECR, job `deploy` triển khai
+lên EC2 (mục 21).
 
 Job `docker`:
 
@@ -664,17 +672,22 @@ Job `docker`:
 | hadolint | Kiểm tra `docker/Dockerfile.train`, `docker/Dockerfile.serve`; chỉ lỗi mức error làm job đỏ |
 | Build | Build `ecg-train:ci` và `ecg-serve:ci` (mục 15); image không push lên registry |
 | Kiểm tra torch | Image train phải có torch bản `+cpu`, `cuda None` |
+| Kiểm tra image serving | Import được `ecg.serving.bento_service` (không thiếu thư viện) và không có prefect, optuna, dvc, pytest, ruff |
 | Trivy | Quét lỗ hổng CRITICAL và HIGH của 2 image; bảng tóm tắt hiện ở trang Summary của lần chạy |
 
 Với Pull Request, job `docker` chỉ build và quét khi PR đổi `docker/`, `requirements/`, `src/`,
-`scripts/`, `.dockerignore` hoặc `.github/workflows/ci.yml`; PR khác chỉ chạy hadolint, job
+`scripts/`, `.dockerignore`, `.trivyignore` hoặc `.github/workflows/ci.yml`; PR khác chỉ chạy hadolint, job
 vẫn xanh. Push lên `main` luôn build và quét. hadolint và Trivy tải bản phát hành cố định từ
 GitHub và kiểm tra SHA-256 trước khi chạy.
 
-Trivy chặn lỗ hổng CRITICAL đã có bản vá: có lỗ hổng như vậy thì job `docker` đỏ. Lỗ hổng HIGH
-và lỗ hổng chưa có bản vá chỉ báo cáo ở trang Summary. Ngưỡng chốt 2026-11-22 theo số liệu lần
-chạy đầu: cả 2 image có CRITICAL có bản vá 0, HIGH có bản vá 4 (chi tiết ở bảng trong log
-bước quét).
+Trivy chặn lỗ hổng CRITICAL và HIGH đã có bản vá: có lỗ hổng như vậy thì job `docker` đỏ. Lỗ
+hổng chưa có bản vá chỉ báo cáo ở trang Summary. Lỗ hổng bỏ qua có chủ đích ghi trong
+`.trivyignore` ở gốc repo, mỗi mục có lý do và hạn xem lại (`exp:YYYY-MM-DD`); quá hạn thì
+Trivy báo lại và job đỏ. Danh sách bỏ qua in ở trang Summary.
+
+Khi job đỏ vì lỗ hổng mới: xem bảng trong log bước quét (cột Library, Installed, Fixed). Gói
+Debian thì build lại để lấy bản vá; gói Python thì nâng pin trong `requirements/`. Chỉ thêm vào
+`.trivyignore` khi không nâng được và lỗ hổng không ảnh hưởng tới cách dự án dùng gói đó.
 
 Nhánh `main` được bảo vệ: chỉ thay đổi qua Pull Request, và các check bắt buộc phải xanh thì mới
 merge được. Trước khi push, chạy cùng các lệnh của `lint-test` ở máy (venv đã kích hoạt):
@@ -783,12 +796,15 @@ Model Registry) và `api` (service BentoML, image build từ `docker/Dockerfile.
 chỉ nghe `127.0.0.1` (MLflow cổng 5000, api cổng 8000); truy cập từ máy khác qua SSH tunnel.
 Prefect server và worker không chạy trên máy này. Không train trên máy này.
 
-1. Build image trên máy phát triển và chép sang máy triển khai:
+1. Image `ecg-serve` lấy từ ECR: CI đẩy lên mỗi lần push vào `main` và tự deploy (mục 21).
+   Khi cần dùng image build tại máy thay vì ECR (thử nhanh, không có mạng tới ECR):
 
        docker build -f docker/Dockerfile.serve -t ecg-serve:dev .
        docker save ecg-serve:dev | gzip -1 > ecg-serve.tar.gz
        scp ecg-serve.tar.gz <may-trien-khai>:~/
        ssh <may-trien-khai> 'docker load -i ecg-serve.tar.gz'
+
+   rồi chạy với `ECG_SERVE_REPO=ecg-serve ECG_SERVE_TAG=dev docker compose up -d api`.
 
 2. Chép `docker/docker-compose.yml` thành `~/mlflow/compose.yaml` trên máy triển khai. Dữ
    liệu MLflow nằm ở `~/mlflow/mlflow_data` (chủ sở hữu UID 1000).
@@ -797,7 +813,9 @@ Prefect server và worker không chạy trên máy này. Không train trên máy
 
        curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/readyz
 
-Biến môi trường: `ECG_SERVE_IMAGE` (mặc định `ecg-serve:dev`), `ECG_MODEL_ALIAS` (mặc định
+Biến môi trường (đặt trong `~/mlflow/.env`): `ECG_SERVE_REPO` (mặc định `ecg-serve`; trên máy
+triển khai là `<account>.dkr.ecr.<region>.amazonaws.com/ecg-serve`), `ECG_SERVE_TAG` (mặc định
+`main`; `scripts/deploy_ec2.sh` ghi tag `sha-...` đang chạy), `ECG_MODEL_ALIAS` (mặc định
 `staging`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
 (`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
 
@@ -822,5 +840,36 @@ lệch thì `ECGDataset` báo lỗi khi đọc.
 
 Dùng khi train, tinh chỉnh, đánh giá: thêm `--processed-dir data/processed`. Bỏ trống thì đọc
 WFDB thô như trước.
+Flow `ecg-train-pipeline` tự làm việc này (mục 13).
 
     PYTHONPATH=src python -m ecg.models.train --model cnn1d --processed-dir data/processed
+
+## 21. Triển khai tự động (ECR, SSM Run Command)
+
+Mỗi lần push lên `main` (thường là merge một Pull Request), sau khi `lint-test` và `docker` xanh:
+
+1. Job `docker` đẩy image serving lên ECR repo `ecg-serve` với tag `sha-<7 ký tự commit>`.
+   Tag `sha-...` không ghi đè được; ECR giữ 5 image gần nhất.
+2. Job `deploy` kiểm trạng thái máy triển khai. Máy đang tắt thì bỏ qua (không tự bật máy).
+   Máy đang chạy thì gửi lệnh qua SSM Run Command: `deploy.sh sha-...` chạy bằng user `ubuntu`.
+3. `deploy.sh` (bản trong repo: `scripts/deploy_ec2.sh`) đăng nhập ECR bằng IAM role của máy,
+   kéo image, ghi `ECG_SERVE_TAG` vào `.env`, chạy lại `api`, chờ `/readyz` trả 200 (tối đa 180
+   giây), rồi gửi `/predict` với bản ghi mẫu `smoke/00001_lr.dat`, `.hea` và kiểm đủ 6 trường.
+   Kiểm tra lỗi thì ghi lại tag cũ, chạy lại bản cũ và báo lỗi; job `deploy` đỏ.
+4. Deploy thành công (hoặc máy tắt) thì gắn tag `main` cho image này.
+
+Quyền AWS của workflow lấy bằng OIDC (`aws-actions/configure-aws-credentials`), không lưu access
+key trong GitHub; role chỉ nhận token của nhánh `main`. Biến Actions (Settings, Secrets and
+variables, Actions, Variables): `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
+Máy triển khai không mở thêm cổng nào; SSM Agent kết nối ra ngoài.
+
+Trên máy triển khai (thư mục `~/mlflow/`): `compose.yaml` (chép từ `docker/docker-compose.yml`),
+`deploy.sh` (chép từ `scripts/deploy_ec2.sh`), `.env` có `ECG_SERVE_REPO`, thư mục `smoke/` có
+bản ghi mẫu. Hai file chép tay khi đổi trong repo; workflow không tự cập nhật chúng.
+
+Deploy bằng tay (sau khi bật máy, hoặc quay về một bản cũ):
+
+    ssh <may-trien-khai> 'bash ~/mlflow/deploy.sh'                # bản mới nhất (tag main)
+    ssh <may-trien-khai> 'bash ~/mlflow/deploy.sh sha-1234abc'    # một bản cụ thể
+
+Xem bản đang chạy: `ssh <may-trien-khai> 'grep ECG_SERVE_TAG ~/mlflow/.env'`.

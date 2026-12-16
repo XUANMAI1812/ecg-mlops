@@ -13,14 +13,19 @@ ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
-COPY requirements/dev.txt /tmp/requirements/dev.txt
+COPY requirements/serve.txt /tmp/requirements/serve.txt
 # Cài torch bản CPU trước, giống Dockerfile.train (xem chú thích ở đó).
-RUN TORCH_VERSION="$(grep -E '^torch==' /tmp/requirements/dev.txt | cut -d= -f3)" \
+RUN TORCH_VERSION="$(grep -E '^torch==' /tmp/requirements/serve.txt | cut -d= -f3)" \
     && pip install "torch==${TORCH_VERSION}" --index-url "${TORCH_INDEX_URL}" \
-    && pip install -r /tmp/requirements/dev.txt \
+    && pip install -r /tmp/requirements/serve.txt \
     && pip check
 
 FROM ${PYTHON_IMAGE}
+# Cập nhật gói Debian của base image lên bản vá mới nhất (base image không phải lúc nào
+# cũng được build lại kịp khi Debian ra bản vá bảo mật).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
