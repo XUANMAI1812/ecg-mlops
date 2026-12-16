@@ -1,833 +1,567 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#12364a">
-  <title>CardioAI | ECG Analysis</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phân loại điện tâm đồ (PTB-XL)</title>
   <style>
     :root {
-      --navy: #12364a;
-      --navy-light: #1c5065;
-      --teal: #168b87;
-      --teal-dark: #11736f;
-      --bg: #f2f7f8;
+      --paper: #fdf6f5;
+      --ink: #22303c;
+      --ink-soft: #5b6873;
+      --trace: #b3261e;
+      --line: #e4d6d4;
+      --ok: #2f6b4f;
       --surface: #ffffff;
-      --text: #243746;
-      --muted: #718493;
-      --border: #e1e9ed;
-      --green: #16835d;
-      --green-bg: #e9f7f0;
-      --red: #c34b50;
-      --red-bg: #fff0ef;
-      --blue-bg: #edf5fb;
-      --shadow: 0 8px 28px rgba(24, 57, 75, .055);
+      --focus: #1f5fbf;
     }
 
     * { box-sizing: border-box; }
 
+    html { -webkit-text-size-adjust: 100%; }
+
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      font-size: 16px;
       line-height: 1.5;
     }
 
-    button, input { font: inherit; }
-
-    .topbar {
-      background: var(--navy);
-      color: white;
-      border-bottom: 3px solid var(--teal);
-    }
-
-    .topbar-inner {
-      max-width: 1120px;
-      margin: auto;
-      min-height: 82px;
-      padding: 15px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 13px;
-    }
-
-    .brand-icon {
-      width: 45px;
-      height: 45px;
-      border-radius: 12px;
-      background: rgba(41, 183, 170, .17);
-      border: 1px solid rgba(130, 226, 215, .3);
-      display: grid;
-      place-items: center;
-      color: #75ded0;
-      font-size: 27px;
-      font-weight: 700;
-    }
-
-    .brand-name {
-      font-size: 21px;
-      font-weight: 750;
-      letter-spacing: .3px;
-    }
-
-    .brand-caption {
-      color: #b7ccd5;
-      font-size: 10px;
-      letter-spacing: 1.5px;
-      margin-top: 2px;
-    }
-
-    .language {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px;
-      border: 1px solid rgba(255,255,255,.22);
-      border-radius: 9px;
-      background: rgba(255,255,255,.08);
-    }
-
-    .language button {
-      border: 0;
-      border-radius: 6px;
-      background: transparent;
-      color: #d3e2e8;
-      padding: 7px 11px;
-      font-size: 12px;
-      font-weight: 650;
-      cursor: pointer;
-    }
-
-    .language button.active {
-      background: white;
-      color: var(--navy);
-    }
-
-    .container {
-      max-width: 1040px;
+    .page {
+      max-width: 760px;
       margin: 0 auto;
-      padding: 34px 22px 48px;
+      padding: 32px 20px 48px;
     }
 
-    .page-heading { margin-bottom: 24px; }
-
-    .eyebrow {
-      color: var(--teal-dark);
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-      margin-bottom: 7px;
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid var(--ink);
     }
 
     h1 {
-      color: var(--navy);
-      font-size: 29px;
-      line-height: 1.25;
-      margin: 0 0 8px;
-      letter-spacing: -.5px;
-    }
-
-    .subtitle {
-      color: var(--muted);
-      font-size: 14px;
       margin: 0;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 13px;
-      padding: 25px;
-      margin-bottom: 19px;
-      box-shadow: var(--shadow);
-    }
-
-    .section-heading {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      margin: 0 0 21px;
-      color: var(--navy);
-      font-size: 17px;
-      font-weight: 750;
-    }
-
-    .section-icon {
-      width: 34px;
-      height: 34px;
-      display: grid;
-      place-items: center;
-      border-radius: 9px;
-      background: #e9f5f4;
-      color: var(--teal-dark);
-      font-size: 18px;
-    }
-
-    .upload-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 17px;
-    }
-
-    .field-label {
-      display: block;
-      font-size: 13px;
-      font-weight: 650;
-      color: #344c5b;
-      margin-bottom: 8px;
-    }
-
-    .file-box {
-      border: 1px dashed #b8cbd1;
-      background: #f8fbfc;
-      border-radius: 9px;
-      padding: 15px;
-      min-height: 112px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 8px;
-      transition: border-color .2s, background .2s;
-    }
-
-    .file-box:focus-within {
-      border-color: var(--teal);
-      background: #f1f9f8;
-    }
-
-    input[type="file"] {
-      width: 100%;
-      max-width: 100%;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    input[type="file"]::file-selector-button {
-      background: #e5f1f2;
-      border: 1px solid #c9dfe0;
-      color: var(--navy);
-      border-radius: 6px;
-      padding: 7px 10px;
-      margin-right: 8px;
-      cursor: pointer;
-      font-weight: 650;
-    }
-
-    .hidden-file {
-      display: none;
-    }
-
-    .file-picker {
-      display: inline-flex;
-      align-items: center;
-      width: fit-content;
-      padding: 8px 13px;
-      border: 1px solid #c9dfe0;
-      border-radius: 7px;
-      background: #e5f1f2;
-      color: var(--navy);
-      font-size: 12px;
+      font-size: 1.75rem;
+      line-height: 1.2;
       font-weight: 700;
-      cursor: pointer;
-      transition: background .2s, border-color .2s;
+      letter-spacing: -0.01em;
     }
 
-    .file-picker:hover {
-      background: #d9eeee;
-      border-color: var(--teal);
+    .context {
+      margin: 6px 0 0;
+      color: var(--ink-soft);
+      max-width: 60ch;
     }
 
-    .selected-file {
-      display: block;
-      overflow-wrap: anywhere;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    .selected-file.has-file {
-      color: var(--navy);
-      font-weight: 650;
-    }
-
-    .file-help {
-      color: #91a1aa;
-      font-size: 11px;
-    }
-
-    .actions {
+    .lang {
       display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-top: 20px;
+      flex-shrink: 0;
+      border: 1px solid var(--ink);
+      border-radius: 4px;
+      overflow: hidden;
     }
 
-    .primary-button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      padding: 11px 21px;
-      border: 0;
-      border-radius: 8px;
-      background: var(--teal);
-      color: white;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background .2s, transform .2s;
-    }
-
-    .primary-button:hover:not(:disabled) {
-      background: var(--teal-dark);
-      transform: translateY(-1px);
-    }
-
-    .primary-button:disabled {
-      opacity: .65;
-      cursor: wait;
-    }
-
-    .hint {
-      color: var(--muted);
-      font-size: 12px;
-      margin: 0;
-    }
-
-    .status {
-      display: none;
-      padding: 12px 14px;
-      border-radius: 8px;
-      margin-top: 17px;
-      font-size: 13px;
-      white-space: pre-wrap;
-    }
-
-    .status.error { display: block; background: var(--red-bg); color: #a5363d; }
-    .status.success { display: block; background: var(--green-bg); color: #14734f; }
-    .status.loading { display: block; background: var(--blue-bg); color: #285d86; }
-
-    .result { display: none; }
-
-    .result-intro {
-      color: var(--muted);
-      font-size: 12px;
-      margin: -12px 0 18px;
-    }
-
-    .table-wrap { overflow-x: auto; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 570px;
-    }
-
-    th, td {
-      padding: 13px 12px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      font-size: 13px;
-    }
-
-    th {
-      background: #f3f8f9;
-      color: #526b78;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: .5px;
-      font-weight: 750;
-    }
-
-    th:first-child { border-radius: 7px 0 0 7px; }
-    th:last-child { border-radius: 0 7px 7px 0; }
-
-    tbody tr:hover { background: #f8fbfc; }
-
-    .class-code {
-      display: inline-block;
-      min-width: 48px;
-      color: var(--navy);
-      font-weight: 750;
-    }
-
-    .positive, .negative {
-      display: inline-block;
-      border-radius: 20px;
+    .lang button {
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
       padding: 4px 10px;
-      font-size: 11px;
-      font-weight: 750;
+      border: 0;
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
     }
 
-    .positive { color: var(--red); background: var(--red-bg); }
-    .negative { color: var(--green); background: var(--green-bg); }
+    .lang button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--surface);
+    }
 
-    .model-heading {
-      color: var(--navy);
-      font-size: 15px;
-      font-weight: 750;
-      margin: 25px 0 13px;
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.125rem;
+      line-height: 1.3;
+    }
+
+    section { margin-top: 32px; }
+
+    /* Chọn tệp */
+    .drop {
+      display: block;
+      padding: 20px;
+      border: 1.5px dashed var(--ink-soft);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .drop.dragging { border-color: var(--trace); background: var(--paper); }
+
+    .drop input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+
+    .drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+    .drop strong { display: block; }
+
+    .drop span { color: var(--ink-soft); font-size: 0.9375rem; }
+
+    .files {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      font-size: 0.9375rem;
+    }
+
+    .files dt { color: var(--ink-soft); }
+
+    .files dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+    .files dd.missing { color: var(--ink-soft); }
+
+    .run {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .run button {
+      font: inherit;
+      font-weight: 600;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--surface);
+      cursor: pointer;
+    }
+
+    .run button:disabled { opacity: 0.55; cursor: progress; }
+
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+    .status { margin: 0; font-size: 0.9375rem; }
+
+    .status.error { color: var(--trace); font-weight: 600; }
+
+    /* Kết quả: thanh xác suất 0-100%, vạch chia mỗi 25%, vạch đậm là ngưỡng */
+    #result[hidden] { display: none; }
+
+    .chart {
+      margin: 0;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: minmax(150px, 13rem) 1fr 4.5rem 6.5rem;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .row + .row { border-top: 1px solid var(--line); }
+
+    .name { line-height: 1.3; }
+
+    .name b { display: block; font-size: 0.9375rem; }
+
+    .name span { color: var(--ink-soft); font-size: 0.875rem; }
+
+    .scale {
+      position: relative;
+      height: 28px;
+      background:
+        linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 25% 100%,
+        #f4f6f7;
+      border: 1px solid var(--line);
+    }
+
+    .bar {
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 0;
+      background: #a9b2b9;
+      transition: width 600ms cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .row.positive .bar { background: var(--ink); }
+
+    .threshold {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--ink);
+    }
+
+    .prob {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .verdict { font-size: 0.9375rem; }
+
+    .row.positive .verdict { font-weight: 700; }
+
+    .legend {
+      margin: 10px 0 0;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 2px;
+      height: 0.9em;
+      margin-right: 6px;
+      vertical-align: -0.1em;
+      background: var(--ink);
     }
 
     .meta {
+      margin: 20px 0 0;
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 13px;
+      grid-template-columns: auto 1fr;
+      gap: 4px 16px;
+      font-size: 0.9375rem;
     }
 
-    .meta-item {
-      background: #f4f8fa;
-      border: 1px solid #e8eff2;
-      border-radius: 9px;
-      padding: 15px 17px;
+    .meta dt { color: var(--ink-soft); }
+
+    .meta dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 0.875rem;
+      color: var(--ink-soft);
     }
 
-    .meta-label {
-      color: var(--muted);
-      font-size: 11px;
-      margin-bottom: 5px;
+    @media (max-width: 560px) {
+      .page { padding-top: 20px; }
+      h1 { font-size: 1.4rem; }
+      .row {
+        grid-template-columns: 1fr auto;
+        grid-template-areas: "name prob" "scale scale" "verdict verdict";
+        gap: 6px 12px;
+      }
+      .name { grid-area: name; }
+      .prob { grid-area: prob; }
+      .scale { grid-area: scale; }
+      .verdict { grid-area: verdict; }
     }
 
-    .meta-value {
-      color: var(--navy);
-      font-size: 20px;
-      font-weight: 750;
-    }
-
-    .disclaimer {
-      margin-top: 19px;
-      padding: 13px 15px;
-      background: #fff8ec;
-      border: 1px solid #f4e6c8;
-      border-left: 4px solid #d8a34b;
-      border-radius: 7px;
-      color: #8a642e;
-      font-size: 12px;
-      line-height: 1.6;
-    }
-
-    .footer {
-      text-align: center;
-      color: #8b9ca6;
-      font-size: 11px;
-      padding: 8px 10px 0;
-    }
-
-    @media (max-width: 650px) {
-      .topbar-inner { padding: 13px 16px; }
-      .brand-name { font-size: 18px; }
-      .brand-icon { width: 39px; height: 39px; }
-      .container { padding: 25px 14px 35px; }
-      h1 { font-size: 24px; }
-      .upload-grid, .meta { grid-template-columns: 1fr; }
-      .card { padding: 18px; }
-      .file-box { min-height: 95px; }
-      .actions { align-items: stretch; flex-direction: column; }
-      .primary-button { width: 100%; }
-      .hint { text-align: center; }
+    @media (prefers-reduced-motion: reduce) {
+      .bar { transition: none; }
     }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">♡</div>
-        <div>
-          <div class="brand-name">CardioAI</div>
-          <div class="brand-caption">ECG ANALYSIS PLATFORM</div>
-        </div>
-      </div>
-
-      <div class="language" aria-label="Language selector">
-        <button type="button" id="langVi" class="active">🇻🇳 VI</button>
-        <button type="button" id="langEn">🇬🇧 EN</button>
-      </div>
-    </div>
-  </div>
-
-  <main class="container">
-    <header class="page-heading">
-      <div class="eyebrow" data-i18n="eyebrow">HỆ THỐNG PHÂN TÍCH ĐIỆN TÂM ĐỒ</div>
-      <h1 data-i18n="pageTitle">Phân tích điện tâm đồ ECG</h1>
-      <p class="subtitle" data-i18n="subtitle">
-        Hệ thống hỗ trợ phân loại ECG bằng trí tuệ nhân tạo · PTB-XL
-      </p>
-    </header>
-
-    <section class="card">
-      <h2 class="section-heading">
-        <span class="section-icon">⇧</span>
-        <span data-i18n="uploadTitle">Tải dữ liệu ECG</span>
-      </h2>
-
-      <div class="upload-grid">
-        <div>
-          <label class="field-label" for="datFile" data-i18n="datLabel">
-            Tín hiệu ECG (.dat)
-          </label>
-          <div class="file-box">
-            <label class="file-picker" for="datFile">
-              <span data-i18n="chooseFile">Chọn tệp</span>
-            </label>
-            <span class="selected-file" id="datFileName" data-i18n="noFile">Chưa chọn tệp</span>
-            <input id="datFile" type="file" accept=".dat" class="hidden-file">
-            <div class="file-help" data-i18n="datHelp">Tệp chứa dữ liệu tín hiệu điện tim</div>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label" for="heaFile" data-i18n="heaLabel">
-            Thông tin ECG (.hea)
-          </label>
-          <div class="file-box">
-            <label class="file-picker" for="heaFile">
-              <span data-i18n="chooseFile">Chọn tệp</span>
-            </label>
-            <span class="selected-file" id="heaFileName" data-i18n="noFile">Chưa chọn tệp</span>
-            <input id="heaFile" type="file" accept=".hea" class="hidden-file">
-            <div class="file-help" data-i18n="heaHelp">Tệp header mô tả bản ghi WFDB</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="actions">
-        <button id="analyzeBtn" class="primary-button" type="button">
-          <span aria-hidden="true">⌁</span>
-          <span data-i18n="analyze">Phân tích ECG</span>
-        </button>
-        <p class="hint" data-i18n="hint">
-          Vui lòng chọn cả hai tệp thuộc cùng một bản ghi WFDB.
+  <div class="page">
+    <header>
+      <div>
+        <h1 data-i18n="title">Phân loại điện tâm đồ (PTB-XL)</h1>
+        <p class="context" data-i18n="context">
+          Mô hình huấn luyện trên PTB-XL, ước lượng xác suất cho 5 nhóm chẩn đoán từ một bản ghi 10 giây.
         </p>
       </div>
-
-      <div id="status" class="status" role="status" aria-live="polite"></div>
-    </section>
-
-    <section id="result" class="card result">
-      <h2 class="section-heading">
-        <span class="section-icon">▤</span>
-        <span data-i18n="resultTitle">Kết quả phân loại</span>
-      </h2>
-      <p class="result-intro" data-i18n="resultIntro">
-        Kết quả phân loại theo 5 nhóm chẩn đoán ECG của mô hình.
-      </p>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="classHead">Nhóm phân loại</th>
-              <th data-i18n="probHead">Xác suất</th>
-              <th data-i18n="thresholdHead">Ngưỡng</th>
-              <th data-i18n="predictionHead">Kết quả</th>
-            </tr>
-          </thead>
-          <tbody id="resultBody"></tbody>
-        </table>
+      <div class="lang" role="group" aria-label="Ngôn ngữ / Language">
+        <button type="button" data-lang="vi" aria-pressed="true">🇻🇳 VI</button>
+        <button type="button" data-lang="en" aria-pressed="false">🇬🇧 EN</button>
       </div>
+    </header>
 
-      <h3 class="model-heading" data-i18n="modelTitle">Thông tin mô hình</h3>
-      <div class="meta">
-        <div class="meta-item">
-          <div class="meta-label" data-i18n="versionLabel">Phiên bản mô hình</div>
-          <div class="meta-value" id="modelVersion">-</div>
-        </div>
-        <div class="meta-item">
-          <div class="meta-label" data-i18n="latencyLabel">Thời gian suy luận</div>
-          <div class="meta-value" id="latency">-</div>
-        </div>
-      </div>
-
-      <div class="disclaimer" id="disclaimer" data-i18n="disclaimer">
-        Lưu ý: Kết quả chỉ phục vụ mục đích học thuật và nghiên cứu,
-        không phải thiết bị y tế và không được sử dụng để chẩn đoán hoặc
-        thay thế ý kiến của chuyên gia y tế.
+    <section aria-labelledby="pick-title">
+      <h2 id="pick-title" data-i18n="pickTitle">Bản ghi</h2>
+      <label class="drop" id="drop">
+        <input id="files" type="file" accept=".dat,.hea" multiple>
+        <strong data-i18n="pickAction">Chọn hoặc kéo thả tệp .dat và .hea</strong>
+        <span data-i18n="pickHelp">Hai tệp của cùng một bản ghi WFDB, 100 Hz, ví dụ 00001_lr.dat và 00001_lr.hea.</span>
+      </label>
+      <dl class="files">
+        <dt>.dat</dt><dd id="datName" class="missing" data-i18n="none">chưa chọn</dd>
+        <dt>.hea</dt><dd id="heaName" class="missing" data-i18n="none">chưa chọn</dd>
+      </dl>
+      <div class="run">
+        <button id="run" type="button" data-i18n="run">Phân loại</button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
       </div>
     </section>
 
-    <footer class="footer" data-i18n="footer">
-      CardioAI · Hệ thống nghiên cứu phân loại điện tâm đồ · PTB-XL
+    <section id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title" data-i18n="resultTitle">Kết quả</h2>
+      <div class="chart" id="chart"></div>
+      <p class="legend"><i></i><span data-i18n="legend">Thanh dài từ 0 đến 100%, vạch mờ chia mỗi 25%. Vạch đậm là ngưỡng của từng nhóm, xác suất từ ngưỡng trở lên được tính là dương tính.</span></p>
+      <dl class="meta">
+        <dt data-i18n="version">Phiên bản mô hình</dt><dd id="version">-</dd>
+        <dt data-i18n="latency">Thời gian xử lý</dt><dd id="latencyValue">-</dd>
+      </dl>
+    </section>
+
+    <footer id="disclaimer" data-i18n="disclaimer">
+      Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, không dùng để chẩn đoán.
     </footer>
-  </main>
+  </div>
 
   <script>
-    const classes = {
-      NORM: { vi: "Bình thường", en: "Normal" },
-      MI: { vi: "Nhồi máu cơ tim", en: "Myocardial Infarction" },
-      STTC: { vi: "Thay đổi ST-T", en: "ST-T Change" },
-      CD: { vi: "Rối loạn dẫn truyền", en: "Conduction Disturbance" },
-      HYP: { vi: "Phì đại", en: "Hypertrophy" }
-    };
+    const CLASSES = [
+      ["NORM", { vi: "Bình thường", en: "Normal ECG" }],
+      ["MI", { vi: "Nhồi máu cơ tim", en: "Myocardial infarction" }],
+      ["STTC", { vi: "Biến đổi ST-T", en: "ST/T change" }],
+      ["CD", { vi: "Rối loạn dẫn truyền", en: "Conduction disturbance" }],
+      ["HYP", { vi: "Phì đại", en: "Hypertrophy" }]
+    ];
 
-    const translations = {
+    const TEXT = {
       vi: {
-        eyebrow: "HỆ THỐNG PHÂN TÍCH ĐIỆN TÂM ĐỒ",
-        pageTitle: "Phân tích điện tâm đồ ECG",
-        subtitle: "Hệ thống hỗ trợ phân loại ECG bằng trí tuệ nhân tạo · PTB-XL",
-        uploadTitle: "Tải dữ liệu ECG",
-        chooseFile: "Chọn tệp",
-        noFile: "Chưa chọn tệp",
-        datLabel: "Tín hiệu ECG (.dat)",
-        heaLabel: "Thông tin ECG (.hea)",
-        datHelp: "Tệp chứa dữ liệu tín hiệu điện tim",
-        heaHelp: "Tệp header mô tả bản ghi WFDB",
-        analyze: "Phân tích ECG",
-        analyzing: "Đang phân tích...",
-        hint: "Vui lòng chọn cả hai tệp thuộc cùng một bản ghi WFDB.",
-        resultTitle: "Kết quả phân loại",
-        resultIntro: "Kết quả phân loại theo 5 nhóm chẩn đoán ECG của mô hình.",
-        classHead: "Nhóm phân loại",
-        probHead: "Xác suất",
-        thresholdHead: "Ngưỡng",
-        predictionHead: "Kết quả",
-        modelTitle: "Thông tin mô hình",
-        versionLabel: "Phiên bản mô hình",
-        latencyLabel: "Thời gian suy luận",
+        title: "Phân loại điện tâm đồ (PTB-XL)",
+        context: "Mô hình huấn luyện trên PTB-XL, ước lượng xác suất cho 5 nhóm chẩn đoán từ một bản ghi 10 giây.",
+        pickTitle: "Bản ghi",
+        pickAction: "Chọn hoặc kéo thả tệp .dat và .hea",
+        pickHelp: "Hai tệp của cùng một bản ghi WFDB, 100 Hz, ví dụ 00001_lr.dat và 00001_lr.hea.",
+        none: "chưa chọn",
+        run: "Phân loại",
+        running: "Đang phân loại",
+        resultTitle: "Kết quả",
+        legend: "Thanh dài từ 0 đến 100%, vạch mờ chia mỗi 25%. Vạch đậm là ngưỡng của từng nhóm, xác suất từ ngưỡng trở lên được tính là dương tính.",
+        version: "Phiên bản mô hình",
+        latency: "Thời gian xử lý",
         positive: "Dương tính",
         negative: "Âm tính",
-        disclaimer: "Lưu ý: Kết quả chỉ phục vụ mục đích học thuật và nghiên cứu, không phải thiết bị y tế và không được sử dụng để chẩn đoán hoặc thay thế ý kiến của chuyên gia y tế.",
-        footer: "CardioAI · Hệ thống nghiên cứu phân loại điện tâm đồ · PTB-XL",
-        missingFiles: "Vui lòng chọn đầy đủ cả hai tệp .dat và .hea.",
-        invalidFormat: "Định dạng tệp không hợp lệ. Vui lòng chọn tệp .dat và .hea.",
-        mismatchedFiles: "Tên hai tệp không khớp. Vui lòng chọn hai tệp thuộc cùng một bản ghi WFDB.",
-        uploading: "Đang tải dữ liệu ECG và thực hiện dự đoán...",
-        success: "Phân tích ECG hoàn tất thành công.",
-        failed: "Phân tích thất bại: ",
-        invalidResponse: "Phản hồi API thiếu hoặc không hợp lệ ở nhóm: ",
-        genericError: "Đã xảy ra lỗi không xác định.",
-        httpError: "Lỗi HTTP "
+        threshold: "ngưỡng",
+        disclaimer: "Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, không dùng để chẩn đoán.",
+        needBoth: "Cần đủ 2 tệp: một tệp .dat và một tệp .hea.",
+        wrongType: "Chỉ nhận tệp .dat và .hea.",
+        nameMismatch: "Hai tệp khác tên bản ghi. Chọn .dat và .hea của cùng một bản ghi.",
+        sending: "Đang gửi bản ghi tới mô hình.",
+        done: "Đã phân loại xong.",
+        rejected: "Bản ghi không hợp lệ: ",
+        serverError: "Máy chủ báo lỗi ",
+        network: "Không kết nối được tới máy chủ. Kiểm tra tunnel SSH tới cổng 8000.",
+        badResponse: "Phản hồi thiếu dữ liệu của nhóm "
       },
       en: {
-        eyebrow: "ELECTROCARDIOGRAM ANALYSIS SYSTEM",
-        pageTitle: "ECG Analysis",
-        subtitle: "AI-assisted ECG classification system · PTB-XL",
-        uploadTitle: "Upload ECG Data",
-        chooseFile: "Choose file",
-        noFile: "No file chosen",
-        datLabel: "ECG Signal (.dat)",
-        heaLabel: "ECG Header (.hea)",
-        datHelp: "File containing electrocardiogram signal data",
-        heaHelp: "Header file describing the WFDB record",
-        analyze: "Analyze ECG",
-        analyzing: "Analyzing...",
-        hint: "Please select both files belonging to the same WFDB record.",
-        resultTitle: "Classification Results",
-        resultIntro: "Model classification results across five ECG diagnostic superclasses.",
-        classHead: "Classification",
-        probHead: "Probability",
-        thresholdHead: "Threshold",
-        predictionHead: "Prediction",
-        modelTitle: "Model Information",
-        versionLabel: "Model Version",
-        latencyLabel: "Inference Latency",
+        title: "ECG classification (PTB-XL)",
+        context: "A model trained on PTB-XL estimates the probability of 5 diagnostic groups from one 10-second record.",
+        pickTitle: "Record",
+        pickAction: "Choose or drop the .dat and .hea files",
+        pickHelp: "Both files of the same WFDB record at 100 Hz, for example 00001_lr.dat and 00001_lr.hea.",
+        none: "not chosen",
+        run: "Classify",
+        running: "Classifying",
+        resultTitle: "Result",
+        legend: "The bar runs from 0 to 100% with a light mark every 25%. The dark mark is each group's threshold; a probability at or above it counts as positive.",
+        version: "Model version",
+        latency: "Processing time",
         positive: "Positive",
         negative: "Negative",
-        disclaimer: "Notice: Results are intended for academic and research purposes only. This system is not a medical device and must not be used for diagnosis or as a substitute for professional medical advice.",
-        footer: "CardioAI · ECG Classification Research System · PTB-XL",
-        missingFiles: "Please select both .dat and .hea files.",
-        invalidFormat: "Invalid file format. Please select .dat and .hea files.",
-        mismatchedFiles: "The two filenames do not match. Please select files from the same WFDB record.",
-        uploading: "Uploading ECG data and running prediction...",
-        success: "ECG analysis completed successfully.",
-        failed: "Prediction failed: ",
-        invalidResponse: "API response is missing or invalid for class: ",
-        genericError: "An unknown error occurred.",
-        httpError: "HTTP error "
+        threshold: "threshold",
+        disclaimer: "For academic use only. Not a medical device and not for diagnosis.",
+        needBoth: "Both files are needed: one .dat and one .hea.",
+        wrongType: "Only .dat and .hea files are accepted.",
+        nameMismatch: "The two files belong to different records. Choose the .dat and .hea of one record.",
+        sending: "Sending the record to the model.",
+        done: "Classified.",
+        rejected: "Invalid record: ",
+        serverError: "Server error ",
+        network: "Cannot reach the server. Check the SSH tunnel to port 8000.",
+        badResponse: "Response is missing data for group "
       }
     };
 
-    let currentLanguage = "vi";
-    let latestResult = null;
+    let lang = "vi";
+    let files = { dat: null, hea: null };
+    let lastResult = null;
+    let lastStatus = null;
 
-    const datInput = document.getElementById("datFile");
-    const heaInput = document.getElementById("heaFile");
-    const button = document.getElementById("analyzeBtn");
-    const statusBox = document.getElementById("status");
-    const resultSection = document.getElementById("result");
+    const $ = id => document.getElementById(id);
+    const t = key => TEXT[lang][key] ?? key;
+    const pct = v => (v * 100).toFixed(1) + "%";
 
-    const datFileName = document.getElementById("datFileName");
-    const heaFileName = document.getElementById("heaFileName");
+    function setStatus(key, kind, extra = "") {
+      lastStatus = key ? { key, kind, extra } : null;
+      $("status").textContent = key ? t(key) + extra : "";
+      $("status").className = "status" + (kind ? " " + kind : "");
+    }
 
-    function updateFileNames() {
-      [
-        [datInput, datFileName],
-        [heaInput, heaFileName]
-      ].forEach(([input, display]) => {
-        const file = input.files[0];
-        display.textContent = file ? file.name : t("noFile");
-        display.classList.toggle("has-file", Boolean(file));
+    function showFiles() {
+      for (const ext of ["dat", "hea"]) {
+        const el = $(ext + "Name");
+        el.textContent = files[ext] ? files[ext].name : t("none");
+        el.classList.toggle("missing", !files[ext]);
+      }
+    }
+
+    function takeFiles(list) {
+      for (const file of list) {
+        const ext = file.name.toLowerCase().split(".").pop();
+        if (ext === "dat" || ext === "hea") {
+          files[ext] = file;
+        } else {
+          setStatus("wrongType", "error");
+          return;
+        }
+      }
+      setStatus(null);
+      showFiles();
+    }
+
+    function stem(file) {
+      return file.name.replace(/\.[^.]+$/, "").toLowerCase();
+    }
+
+    function render(data) {
+      const chart = $("chart");
+      chart.replaceChildren();
+      const bars = [];
+
+      for (const [code, names] of CLASSES) {
+        const p = data.probabilities?.[code];
+        const th = data.thresholds?.[code];
+        const pos = data.predictions?.[code];
+        if (typeof p !== "number" || typeof th !== "number" || typeof pos !== "boolean") {
+          throw new Error(t("badResponse") + code);
+        }
+
+        const row = document.createElement("div");
+        row.className = "row" + (pos ? " positive" : "");
+
+        const name = document.createElement("div");
+        name.className = "name";
+        const b = document.createElement("b");
+        b.textContent = names[lang];
+        const c = document.createElement("span");
+        c.textContent = code + ", " + t("threshold") + " " + pct(th);
+        name.append(b, c);
+
+        const scale = document.createElement("div");
+        scale.className = "scale";
+        scale.setAttribute("role", "img");
+        scale.setAttribute("aria-label",
+          names[lang] + ": " + pct(p) + ", " + t("threshold") + " " + pct(th));
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const mark = document.createElement("div");
+        mark.className = "threshold";
+        mark.style.left = (th * 100) + "%";
+        scale.append(bar, mark);
+        bars.push([bar, p]);
+
+        const prob = document.createElement("div");
+        prob.className = "prob";
+        prob.textContent = pct(p);
+
+        const verdict = document.createElement("div");
+        verdict.className = "verdict";
+        verdict.textContent = pos ? t("positive") : t("negative");
+
+        row.append(name, scale, prob, verdict);
+        chart.append(row);
+      }
+
+      $("version").textContent = data.model_version ?? "-";
+      $("latencyValue").textContent =
+        typeof data.latency_ms === "number" ? data.latency_ms.toFixed(1) + " ms" : "-";
+      $("result").hidden = false;
+      requestAnimationFrame(() => {
+        for (const [bar, p] of bars) bar.style.width = (p * 100) + "%";
       });
     }
 
-    datInput.addEventListener("change", updateFileNames);
-    heaInput.addEventListener("change", updateFileNames);
-    const tbody = document.getElementById("resultBody");
-
-    function t(key) {
-      return translations[currentLanguage][key] || key;
-    }
-
-    function showStatus(message, type) {
-      statusBox.textContent = message;
-      statusBox.className = "status " + type;
-    }
-
-    function formatPercent(value) {
-      return (value * 100).toFixed(2) + "%";
-    }
-
-    function renderResults(data) {
-      tbody.replaceChildren();
-
-      for (const [code, names] of Object.entries(classes)) {
-        const probability = data.probabilities?.[code];
-        const threshold = data.thresholds?.[code];
-        const prediction = data.predictions?.[code];
-
-        if (typeof probability !== "number" ||
-            typeof threshold !== "number" ||
-            typeof prediction !== "boolean") {
-          throw new Error(t("invalidResponse") + code);
-        }
-
-        const row = document.createElement("tr");
-
-        const classCell = document.createElement("td");
-        const codeSpan = document.createElement("span");
-        codeSpan.className = "class-code";
-        codeSpan.textContent = code;
-        classCell.appendChild(codeSpan);
-        classCell.appendChild(document.createTextNode(" – " + names[currentLanguage]));
-
-        const probabilityCell = document.createElement("td");
-        probabilityCell.textContent = formatPercent(probability);
-
-        const thresholdCell = document.createElement("td");
-        thresholdCell.textContent = formatPercent(threshold);
-
-        const predictionCell = document.createElement("td");
-        const badge = document.createElement("span");
-        badge.className = prediction ? "positive" : "negative";
-        badge.textContent = prediction ? t("positive") : t("negative");
-        predictionCell.appendChild(badge);
-
-        row.append(classCell, probabilityCell, thresholdCell, predictionCell);
-        tbody.appendChild(row);
-      }
-
-      document.getElementById("modelVersion").textContent =
-        data.model_version ?? "-";
-
-      document.getElementById("latency").textContent =
-        typeof data.latency_ms === "number"
-          ? data.latency_ms.toFixed(2) + " ms"
-          : "-";
-
-      const disclaimer = data.disclaimer;
-      document.getElementById("disclaimer").textContent =
-        currentLanguage === "vi"
-          ? (disclaimer || t("disclaimer"))
-          : t("disclaimer");
-
-      resultSection.style.display = "block";
-    }
-
-    function setLanguage(language) {
-      currentLanguage = language;
-      document.documentElement.lang = language;
-
-      document.querySelectorAll("[data-i18n]").forEach(element => {
-        const key = element.dataset.i18n;
-        element.textContent = t(key);
+    function setLang(next) {
+      lang = next;
+      document.documentElement.lang = next;
+      document.title = t("title");
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        el.textContent = t(el.dataset.i18n);
       });
-
-      document.getElementById("langVi").classList.toggle("active", language === "vi");
-      document.getElementById("langEn").classList.toggle("active", language === "en");
-
-      updateFileNames();
-
-      if (latestResult) {
-        renderResults(latestResult);
-
-        if (statusBox.classList.contains("success")) {
-          showStatus(t("success"), "success");
-        }
-      }
-
-      button.lastElementChild.textContent =
-        button.disabled ? t("analyzing") : t("analyze");
+      document.querySelectorAll(".lang button").forEach(btn => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.lang === next));
+      });
+      showFiles();
+      if ($("run").disabled) $("run").textContent = t("running");
+      if (lastResult) render(lastResult);
+      if (lastStatus) setStatus(lastStatus.key, lastStatus.kind, lastStatus.extra);
     }
 
-    document.getElementById("langVi").addEventListener("click", () => setLanguage("vi"));
-    document.getElementById("langEn").addEventListener("click", () => setLanguage("en"));
+    document.querySelectorAll(".lang button").forEach(btn => {
+      btn.addEventListener("click", () => setLang(btn.dataset.lang));
+    });
 
-    button.addEventListener("click", async () => {
-      const datFile = datInput.files[0];
-      const heaFile = heaInput.files[0];
+    $("files").addEventListener("change", e => takeFiles(e.target.files));
 
-      if (!datFile || !heaFile) {
-        showStatus(t("missingFiles"), "error");
-        return;
-      }
+    const drop = $("drop");
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("dragging"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("dragging"));
+    drop.addEventListener("drop", e => {
+      e.preventDefault();
+      drop.classList.remove("dragging");
+      takeFiles(e.dataTransfer.files);
+    });
 
-      if (!datFile.name.toLowerCase().endsWith(".dat") ||
-          !heaFile.name.toLowerCase().endsWith(".hea")) {
-        showStatus(t("invalidFormat"), "error");
-        return;
-      }
+    $("run").addEventListener("click", async () => {
+      if (!files.dat || !files.hea) return setStatus("needBoth", "error");
+      if (stem(files.dat) !== stem(files.hea)) return setStatus("nameMismatch", "error");
 
-      const datName = datFile.name.slice(0, -4);
-      const heaName = heaFile.name.slice(0, -4);
+      const form = new FormData();
+      form.append("dat", files.dat);
+      form.append("hea", files.hea);
 
-      if (datName.toLowerCase() !== heaName.toLowerCase()) {
-        showStatus(t("mismatchedFiles"), "error");
-        return;
-      }
-
-      const formData = new FormData();
-      formData.append("dat", datFile);
-      formData.append("hea", heaFile);
-
+      const button = $("run");
       button.disabled = true;
-      button.lastElementChild.textContent = t("analyzing");
-      showStatus(t("uploading"), "loading");
+      button.textContent = t("running");
+      setStatus("sending");
 
       try {
-        const response = await fetch("/predict", {
-          method: "POST",
-          body: formData
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          const detail = data.detail || data.message || t("httpError") + response.status;
-          throw new Error(detail);
+        let response;
+        try {
+          response = await fetch("/predict", { method: "POST", body: form });
+        } catch {
+          return setStatus("network", "error");
         }
-
-        latestResult = data;
-        renderResults(data);
-        showStatus(t("success"), "success");
-
+        const body = await response.text();
+        let data = {};
+        try { data = JSON.parse(body); } catch { data = {}; }
+        if (response.status === 400 || response.status === 422) {
+          const reason = data.error || data.detail || data.message || body || response.statusText;
+          return setStatus("rejected", "error", String(reason).slice(0, 300));
+        }
+        if (!response.ok) {
+          return setStatus("serverError", "error", String(response.status));
+        }
+        render(data);
+        lastResult = data;
+        setStatus("done");
       } catch (error) {
-        showStatus(t("failed") + (error.message || t("genericError")), "error");
+        setStatus("serverError", "error", error.message);
       } finally {
         button.disabled = false;
-        button.lastElementChild.textContent = t("analyze");
+        button.textContent = t("run");
       }
     });
 
-    setLanguage("vi");
+    setLang("vi");
   </script>
 </body>
 </html>
