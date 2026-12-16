@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phân loại điện tâm đồ (PTB-XL)</title>
+  <style>
+    :root {
+      --paper: #fdf6f5;
+      --ink: #22303c;
+      --ink-soft: #5b6873;
+      --trace: #b3261e;
+      --line: #e4d6d4;
+      --ok: #2f6b4f;
+      --surface: #ffffff;
+      --focus: #1f5fbf;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      margin: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    .page {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.75rem;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .context {
+      margin: 6px 0 0;
+      color: var(--ink-soft);
+      max-width: 60ch;
+    }
+
+    .lang {
+      display: flex;
+      flex-shrink: 0;
+      border: 1px solid var(--ink);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .lang button {
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border: 0;
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .lang button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--surface);
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.125rem;
+      line-height: 1.3;
+    }
+
+    section { margin-top: 32px; }
+
+    /* Chọn tệp */
+    .drop {
+      display: block;
+      padding: 20px;
+      border: 1.5px dashed var(--ink-soft);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .drop.dragging { border-color: var(--trace); background: var(--paper); }
+
+    .drop input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+
+    .drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+    .drop strong { display: block; }
+
+    .drop span { color: var(--ink-soft); font-size: 0.9375rem; }
+
+    .files {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      font-size: 0.9375rem;
+    }
+
+    .files dt { color: var(--ink-soft); }
+
+    .files dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+    .files dd.missing { color: var(--ink-soft); }
+
+    .run {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .run button {
+      font: inherit;
+      font-weight: 600;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--surface);
+      cursor: pointer;
+    }
+
+    .run button:disabled { opacity: 0.55; cursor: progress; }
+
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+    .status { margin: 0; font-size: 0.9375rem; }
+
+    .status.error { color: var(--trace); font-weight: 600; }
+
+    /* Kết quả: thanh xác suất 0-100%, vạch chia mỗi 25%, vạch đậm là ngưỡng */
+    #result[hidden] { display: none; }
+
+    .chart {
+      margin: 0;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: minmax(150px, 13rem) 1fr 4.5rem 6.5rem;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .row + .row { border-top: 1px solid var(--line); }
+
+    .name { line-height: 1.3; }
+
+    .name b { display: block; font-size: 0.9375rem; }
+
+    .name span { color: var(--ink-soft); font-size: 0.875rem; }
+
+    .scale {
+      position: relative;
+      height: 28px;
+      background:
+        linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 25% 100%,
+        #f4f6f7;
+      border: 1px solid var(--line);
+    }
+
+    .bar {
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 0;
+      background: #a9b2b9;
+      transition: width 600ms cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .row.positive .bar { background: var(--ink); }
+
+    .threshold {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--ink);
+    }
+
+    .prob {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .verdict { font-size: 0.9375rem; }
+
+    .row.positive .verdict { font-weight: 700; }
+
+    .legend {
+      margin: 10px 0 0;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 2px;
+      height: 0.9em;
+      margin-right: 6px;
+      vertical-align: -0.1em;
+      background: var(--ink);
+    }
+
+    .meta {
+      margin: 20px 0 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 16px;
+      font-size: 0.9375rem;
+    }
+
+    .meta dt { color: var(--ink-soft); }
+
+    .meta dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+
+    @media (max-width: 560px) {
+      .page { padding-top: 20px; }
+      h1 { font-size: 1.4rem; }
+      .row {
+        grid-template-columns: 1fr auto;
+        grid-template-areas: "name prob" "scale scale" "verdict verdict";
+        gap: 6px 12px;
+      }
+      .name { grid-area: name; }
+      .prob { grid-area: prob; }
+      .scale { grid-area: scale; }
+      .verdict { grid-area: verdict; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bar { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <h1 data-i18n="title">Phân loại điện tâm đồ (PTB-XL)</h1>
+        <p class="context" data-i18n="context">
+          Mô hình huấn luyện trên PTB-XL, ước lượng xác suất cho 5 nhóm chẩn đoán từ một bản ghi 10 giây.
+        </p>
+      </div>
+      <div class="lang" role="group" aria-label="Ngôn ngữ / Language">
+        <button type="button" data-lang="vi" aria-pressed="true">🇻🇳 VI</button>
+        <button type="button" data-lang="en" aria-pressed="false">🇬🇧 EN</button>
+      </div>
+    </header>
+
+    <section aria-labelledby="pick-title">
+      <h2 id="pick-title" data-i18n="pickTitle">Bản ghi</h2>
+      <label class="drop" id="drop">
+        <input id="files" type="file" accept=".dat,.hea" multiple>
+        <strong data-i18n="pickAction">Chọn hoặc kéo thả tệp .dat và .hea</strong>
+        <span data-i18n="pickHelp">Hai tệp của cùng một bản ghi WFDB, 100 Hz, ví dụ 00001_lr.dat và 00001_lr.hea.</span>
+      </label>
+      <dl class="files">
+        <dt>.dat</dt><dd id="datName" class="missing" data-i18n="none">chưa chọn</dd>
+        <dt>.hea</dt><dd id="heaName" class="missing" data-i18n="none">chưa chọn</dd>
+      </dl>
+      <div class="run">
+        <button id="run" type="button" data-i18n="run">Phân loại</button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title" data-i18n="resultTitle">Kết quả</h2>
+      <div class="chart" id="chart"></div>
+      <p class="legend"><i></i><span data-i18n="legend">Thanh dài từ 0 đến 100%, vạch mờ chia mỗi 25%. Vạch đậm là ngưỡng của từng nhóm, xác suất từ ngưỡng trở lên được tính là dương tính.</span></p>
+      <dl class="meta">
+        <dt data-i18n="version">Phiên bản mô hình</dt><dd id="version">-</dd>
+        <dt data-i18n="latency">Thời gian xử lý</dt><dd id="latencyValue">-</dd>
+      </dl>
+    </section>
+
+    <footer id="disclaimer" data-i18n="disclaimer">
+      Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, không dùng để chẩn đoán.
+    </footer>
+  </div>
+
+  <script>
+    const CLASSES = [
+      ["NORM", { vi: "Bình thường", en: "Normal ECG" }],
+      ["MI", { vi: "Nhồi máu cơ tim", en: "Myocardial infarction" }],
+      ["STTC", { vi: "Biến đổi ST-T", en: "ST/T change" }],
+      ["CD", { vi: "Rối loạn dẫn truyền", en: "Conduction disturbance" }],
+      ["HYP", { vi: "Phì đại", en: "Hypertrophy" }]
+    ];
+
+    const TEXT = {
+      vi: {
+        title: "Phân loại điện tâm đồ (PTB-XL)",
+        context: "Mô hình huấn luyện trên PTB-XL, ước lượng xác suất cho 5 nhóm chẩn đoán từ một bản ghi 10 giây.",
+        pickTitle: "Bản ghi",
+        pickAction: "Chọn hoặc kéo thả tệp .dat và .hea",
+        pickHelp: "Hai tệp của cùng một bản ghi WFDB, 100 Hz, ví dụ 00001_lr.dat và 00001_lr.hea.",
+        none: "chưa chọn",
+        run: "Phân loại",
+        running: "Đang phân loại",
+        resultTitle: "Kết quả",
+        legend: "Thanh dài từ 0 đến 100%, vạch mờ chia mỗi 25%. Vạch đậm là ngưỡng của từng nhóm, xác suất từ ngưỡng trở lên được tính là dương tính.",
+        version: "Phiên bản mô hình",
+        latency: "Thời gian xử lý",
+        positive: "Dương tính",
+        negative: "Âm tính",
+        threshold: "ngưỡng",
+        disclaimer: "Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, không dùng để chẩn đoán.",
+        needBoth: "Cần đủ 2 tệp: một tệp .dat và một tệp .hea.",
+        wrongType: "Chỉ nhận tệp .dat và .hea.",
+        nameMismatch: "Hai tệp khác tên bản ghi. Chọn .dat và .hea của cùng một bản ghi.",
+        sending: "Đang gửi bản ghi tới mô hình.",
+        done: "Đã phân loại xong.",
+        rejected: "Bản ghi không hợp lệ: ",
+        serverError: "Máy chủ báo lỗi ",
+        network: "Không kết nối được tới máy chủ. Kiểm tra tunnel SSH tới cổng 8000.",
+        badResponse: "Phản hồi thiếu dữ liệu của nhóm "
+      },
+      en: {
+        title: "ECG classification (PTB-XL)",
+        context: "A model trained on PTB-XL estimates the probability of 5 diagnostic groups from one 10-second record.",
+        pickTitle: "Record",
+        pickAction: "Choose or drop the .dat and .hea files",
+        pickHelp: "Both files of the same WFDB record at 100 Hz, for example 00001_lr.dat and 00001_lr.hea.",
+        none: "not chosen",
+        run: "Classify",
+        running: "Classifying",
+        resultTitle: "Result",
+        legend: "The bar runs from 0 to 100% with a light mark every 25%. The dark mark is each group's threshold; a probability at or above it counts as positive.",
+        version: "Model version",
+        latency: "Processing time",
+        positive: "Positive",
+        negative: "Negative",
+        threshold: "threshold",
+        disclaimer: "For academic use only. Not a medical device and not for diagnosis.",
+        needBoth: "Both files are needed: one .dat and one .hea.",
+        wrongType: "Only .dat and .hea files are accepted.",
+        nameMismatch: "The two files belong to different records. Choose the .dat and .hea of one record.",
+        sending: "Sending the record to the model.",
+        done: "Classified.",
+        rejected: "Invalid record: ",
+        serverError: "Server error ",
+        network: "Cannot reach the server. Check the SSH tunnel to port 8000.",
+        badResponse: "Response is missing data for group "
+      }
+    };
+
+    let lang = "vi";
+    let files = { dat: null, hea: null };
+    let lastResult = null;
+    let lastStatus = null;
+
+    const $ = id => document.getElementById(id);
+    const t = key => TEXT[lang][key] ?? key;
+    const pct = v => (v * 100).toFixed(1) + "%";
+
+    function setStatus(key, kind, extra = "") {
+      lastStatus = key ? { key, kind, extra } : null;
+      $("status").textContent = key ? t(key) + extra : "";
+      $("status").className = "status" + (kind ? " " + kind : "");
+    }
+
+    function showFiles() {
+      for (const ext of ["dat", "hea"]) {
+        const el = $(ext + "Name");
+        el.textContent = files[ext] ? files[ext].name : t("none");
+        el.classList.toggle("missing", !files[ext]);
+      }
+    }
+
+    function takeFiles(list) {
+      for (const file of list) {
+        const ext = file.name.toLowerCase().split(".").pop();
+        if (ext === "dat" || ext === "hea") {
+          files[ext] = file;
+        } else {
+          setStatus("wrongType", "error");
+          return;
+        }
+      }
+      setStatus(null);
+      showFiles();
+    }
+
+    function stem(file) {
+      return file.name.replace(/\.[^.]+$/, "").toLowerCase();
+    }
+
+    function render(data) {
+      const chart = $("chart");
+      chart.replaceChildren();
+      const bars = [];
+
+      for (const [code, names] of CLASSES) {
+        const p = data.probabilities?.[code];
+        const th = data.thresholds?.[code];
+        const pos = data.predictions?.[code];
+        if (typeof p !== "number" || typeof th !== "number" || typeof pos !== "boolean") {
+          throw new Error(t("badResponse") + code);
+        }
+
+        const row = document.createElement("div");
+        row.className = "row" + (pos ? " positive" : "");
+
+        const name = document.createElement("div");
+        name.className = "name";
+        const b = document.createElement("b");
+        b.textContent = names[lang];
+        const c = document.createElement("span");
+        c.textContent = code + ", " + t("threshold") + " " + pct(th);
+        name.append(b, c);
+
+        const scale = document.createElement("div");
+        scale.className = "scale";
+        scale.setAttribute("role", "img");
+        scale.setAttribute("aria-label",
+          names[lang] + ": " + pct(p) + ", " + t("threshold") + " " + pct(th));
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const mark = document.createElement("div");
+        mark.className = "threshold";
+        mark.style.left = (th * 100) + "%";
+        scale.append(bar, mark);
+        bars.push([bar, p]);
+
+        const prob = document.createElement("div");
+        prob.className = "prob";
+        prob.textContent = pct(p);
+
+        const verdict = document.createElement("div");
+        verdict.className = "verdict";
+        verdict.textContent = pos ? t("positive") : t("negative");
+
+        row.append(name, scale, prob, verdict);
+        chart.append(row);
+      }
+
+      $("version").textContent = data.model_version ?? "-";
+      $("latencyValue").textContent =
+        typeof data.latency_ms === "number" ? data.latency_ms.toFixed(1) + " ms" : "-";
+      $("result").hidden = false;
+      requestAnimationFrame(() => {
+        for (const [bar, p] of bars) bar.style.width = (p * 100) + "%";
+      });
+    }
+
+    function setLang(next) {
+      lang = next;
+      document.documentElement.lang = next;
+      document.title = t("title");
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      document.querySelectorAll(".lang button").forEach(btn => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.lang === next));
+      });
+      showFiles();
+      if ($("run").disabled) $("run").textContent = t("running");
+      if (lastResult) render(lastResult);
+      if (lastStatus) setStatus(lastStatus.key, lastStatus.kind, lastStatus.extra);
+    }
+
+    document.querySelectorAll(".lang button").forEach(btn => {
+      btn.addEventListener("click", () => setLang(btn.dataset.lang));
+    });
+
+    $("files").addEventListener("change", e => takeFiles(e.target.files));
+
+    const drop = $("drop");
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("dragging"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("dragging"));
+    drop.addEventListener("drop", e => {
+      e.preventDefault();
+      drop.classList.remove("dragging");
+      takeFiles(e.dataTransfer.files);
+    });
+
+    $("run").addEventListener("click", async () => {
+      if (!files.dat || !files.hea) return setStatus("needBoth", "error");
+      if (stem(files.dat) !== stem(files.hea)) return setStatus("nameMismatch", "error");
+
+      const form = new FormData();
+      form.append("dat", files.dat);
+      form.append("hea", files.hea);
+
+      const button = $("run");
+      button.disabled = true;
+      button.textContent = t("running");
+      setStatus("sending");
+
+      try {
+        let response;
+        try {
+          response = await fetch("/predict", { method: "POST", body: form });
+        } catch {
+          return setStatus("network", "error");
+        }
+        const body = await response.text();
+        let data = {};
+        try { data = JSON.parse(body); } catch { data = {}; }
+        if (response.status === 400 || response.status === 422) {
+          const reason = data.error || data.detail || data.message || body || response.statusText;
+          return setStatus("rejected", "error", String(reason).slice(0, 300));
+        }
+        if (!response.ok) {
+          return setStatus("serverError", "error", String(response.status));
+        }
+        render(data);
+        lastResult = data;
+        setStatus("done");
+      } catch (error) {
+        setStatus("serverError", "error", error.message);
+      } finally {
+        button.disabled = false;
+        button.textContent = t("run");
+      }
+    });
+
+    setLang("vi");
+  </script>
+</body>
+</html>

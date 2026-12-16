@@ -158,3 +158,10 @@ def test_predict_requires_both_files(client, tmp_path):
     response = client.post("/predict", files={"dat": ("upload.dat", dat.read_bytes())})
 
     assert response.status_code == 400
+
+
+def test_ui_page_is_served(client):
+    response = client.get("/ui/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert 'fetch("/predict"' in response.text
