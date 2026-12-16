@@ -425,6 +425,14 @@
       }
       setStatus(null);
       showFiles();
+      clearResult();
+    }
+
+    // Đổi tệp thì kết quả cũ không còn thuộc bản ghi đang chọn.
+    function clearResult() {
+      lastResult = null;
+      $("result").hidden = true;
+      $("chart").replaceChildren();
     }
 
     function stem(file) {
@@ -531,6 +539,7 @@
       const button = $("run");
       button.disabled = true;
       button.textContent = t("running");
+      clearResult();
       setStatus("sending");
 
       try {
@@ -544,8 +553,11 @@
         let data = {};
         try { data = JSON.parse(body); } catch { data = {}; }
         if (response.status === 400 || response.status === 422) {
-          const reason = data.error || data.detail || data.message || body || response.statusText;
-          return setStatus("rejected", "error", String(reason).slice(0, 300));
+          // BentoML trả [{"error": "..."}]; service đã ghi sẵn "Bản ghi không hợp lệ: ".
+          const item = Array.isArray(data) ? data[0] || {} : data;
+          const reason = String(item.error || item.detail || item.message || body || response.statusText)
+            .replace(/^Bản ghi không hợp lệ:\s*/, "");
+          return setStatus("rejected", "error", reason.slice(0, 300));
         }
         if (!response.ok) {
           return setStatus("serverError", "error", String(response.status));
