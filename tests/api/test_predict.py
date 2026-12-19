@@ -165,3 +165,6 @@ def test_ui_page_is_served(client):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert 'fetch("/predict"' in response.text
+    # Không chặn theo tên tệp; .dat không khớp checksum của .hea thì chỉ cảnh báo.
+    assert "nameMismatch" not in response.text
+    assert "checkPair" in response.text and "doneMismatch" in response.text

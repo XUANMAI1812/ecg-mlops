@@ -727,6 +727,10 @@ PYTHONPATH=src python scripts/register_model.py --run-id <run_id> --thresholds <
 Kết quả in dòng `Model: models:/ecg_classifier@staging -> version <N>`. Trên giao diện MLflow,
 mục Models, `ecg_classifier`: version mang alias và tag `thresholds_artifact`.
 
+Service trên máy triển khai nạp alias `production` (mục 19); service chạy cục bộ mặc định nạp
+`staging` (mục 18). Chỉ chuyển `production` sau khi version đó đã chạy thử với `staging`.
+Service chỉ nạp model lúc khởi động: chuyển alias xong thì chạy lại `api` (mục 19, bước 3).
+
 Mỗi lần train lại: chọn lại ngưỡng trên fold 9 cho run mới, rồi đăng ký run mới. Version cũ vẫn
 nằm trong Registry, chuyển alias về version cũ là quay lại được.
 
@@ -809,14 +813,15 @@ Prefect server và worker không chạy trên máy này. Không train trên máy
 2. Chép `docker/docker-compose.yml` thành `~/mlflow/compose.yaml` trên máy triển khai. Dữ
    liệu MLflow nằm ở `~/mlflow/mlflow_data` (chủ sở hữu UID 1000).
 3. `cd ~/mlflow && docker compose up -d`. Service `api` chờ `mlflow` ở trạng thái healthy rồi
-   nạp `models:/ecg_classifier@staging`. Kiểm tra:
+   nạp `models:/ecg_classifier@production`. Registry phải có alias `production` trước (mục 17),
+   nếu không `api` không sẵn sàng. Kiểm tra:
 
        curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/readyz
 
 Biến môi trường (đặt trong `~/mlflow/.env`): `ECG_SERVE_REPO` (mặc định `ecg-serve`; trên máy
 triển khai là `<account>.dkr.ecr.<region>.amazonaws.com/ecg-serve`), `ECG_SERVE_TAG` (mặc định
 `main`; `scripts/deploy_ec2.sh` ghi tag `sha-...` đang chạy), `ECG_MODEL_ALIAS` (mặc định
-`staging`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
+`production`; đặt `staging` để thử bản staging, rồi `docker compose up -d api`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
 (`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
 
 ## 20. Dữ liệu đã tiền xử lý (DVC stage `preprocess`)
@@ -864,8 +869,9 @@ variables, Actions, Variables): `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, 
 Máy triển khai không mở thêm cổng nào; SSM Agent kết nối ra ngoài.
 
 Trên máy triển khai (thư mục `~/mlflow/`): `compose.yaml` (chép từ `docker/docker-compose.yml`),
-`deploy.sh` (chép từ `scripts/deploy_ec2.sh`), `.env` có `ECG_SERVE_REPO`, thư mục `smoke/` có
-bản ghi mẫu. Hai file chép tay khi đổi trong repo; workflow không tự cập nhật chúng.
+`deploy.sh` (chép từ `scripts/deploy_ec2.sh`), `e2e_check.sh` (chép từ `scripts/e2e_check.sh`,
+mục 22), `.env` có `ECG_SERVE_REPO`, thư mục `smoke/` có bản ghi mẫu. Các file này chép tay khi
+đổi trong repo; workflow không tự cập nhật chúng.
 
 Deploy bằng tay (sau khi bật máy, hoặc quay về một bản cũ):
 
@@ -873,3 +879,16 @@ Deploy bằng tay (sau khi bật máy, hoặc quay về một bản cũ):
     ssh <may-trien-khai> 'bash ~/mlflow/deploy.sh sha-1234abc'    # một bản cụ thể
 
 Xem bản đang chạy: `ssh <may-trien-khai> 'grep ECG_SERVE_TAG ~/mlflow/.env'`.
+
+## 22. Kiểm thử toàn luồng trên máy triển khai
+
+`scripts/e2e_check.sh` kiểm MLflow, Model Registry, `api`, `/predict` (bản ghi hợp lệ và 7 trường
+hợp sai), giao diện `/ui/` và thời gian xử lý. Chạy trên máy triển khai, trong `~/mlflow/`, sau
+mỗi lần deploy hoặc chuyển alias:
+
+    cd ~/mlflow && bash e2e_check.sh                 # bản ghi smoke/00001_lr, 20 request đo thời gian
+    cd ~/mlflow && bash e2e_check.sh smoke 50        # 50 request
+
+Alias được kiểm lấy từ `ECG_MODEL_ALIAS` trong `~/mlflow/.env` (mặc định `production`). Kết quả
+in bảng PASS/FAIL và lưu vào `e2e_report_<thời gian>.txt` trong thư mục đang đứng. Tất cả PASS
+thì mã thoát 0.

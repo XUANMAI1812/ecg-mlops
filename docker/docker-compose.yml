@@ -36,12 +36,13 @@ services:
   api:
     # Máy triển khai: ECG_SERVE_REPO=<account>.dkr.ecr.<region>.amazonaws.com/ecg-serve,
     # ECG_SERVE_TAG=sha-<7 ký tự commit>. Image build tại chỗ: ECG_SERVE_TAG=dev.
+    # Máy triển khai chạy bản production; thử bản staging: ECG_MODEL_ALIAS=staging trong .env.
     image: ${ECG_SERVE_REPO:-ecg-serve}:${ECG_SERVE_TAG:-main}
     pull_policy: missing
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       ECG_MODEL_NAME: ecg_classifier
-      ECG_MODEL_ALIAS: ${ECG_MODEL_ALIAS:-staging}
+      ECG_MODEL_ALIAS: ${ECG_MODEL_ALIAS:-production}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
