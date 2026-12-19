@@ -5,6 +5,7 @@
 # Dùng: bash e2e_check.sh [THU_MUC_BAN_GHI] [SO_LAN_DO_LATENCY]
 #   THU_MUC_BAN_GHI: chứa 00001_lr.dat và 00001_lr.hea (mặc định ~/mlflow/smoke)
 #   SO_LAN_DO_LATENCY: số request đo thời gian (mặc định 20)
+# Alias kiểm tra lấy từ ECG_MODEL_ALIAS trong ~/mlflow/.env, không có thì production (giống compose).
 # Kết quả: bảng PASS/FAIL in ra màn hình và lưu vào e2e_report_<thời gian>.txt
 set -uo pipefail
 
@@ -13,6 +14,8 @@ N_LATENCY="${2:-20}"
 REC="00001_lr"
 API="http://127.0.0.1:8000"
 MLFLOW="http://127.0.0.1:5000"
+ALIAS="$(grep -E '^ECG_MODEL_ALIAS=' "$HOME/mlflow/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+ALIAS="${ALIAS:-production}"
 WORK="$(mktemp -d)"
 REPORT="e2e_report_$(date +%Y%m%d_%H%M%S).txt"
 PASS=0
@@ -29,13 +32,14 @@ result() {  # result <mã-test> <mô tả> <kỳ vọng> <thực tế>
   fi
 }
 
-http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || echo 000; }
+# curl in 000 khi không kết nối được, nên chỉ cần bỏ qua mã thoát.
+http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
 
 post() {  # post <dat> <hea> -> in mã HTTP, body lưu ở ${WORK}/body.json
   local args=()
   [ -n "$1" ] && args+=(-F "dat=@$1")
   [ -n "$2" ] && args+=(-F "hea=@$2")
-  curl -s -o "${WORK}/body.json" -w '%{http_code}' --max-time 30 "${args[@]}" "${API}/predict" || echo 000
+  curl -s -o "${WORK}/body.json" -w '%{http_code}' --max-time 30 "${args[@]}" "${API}/predict" || true
 }
 
 echo "== E2E check $(date '+%Y-%m-%d %H:%M:%S %z') tren $(hostname)"
@@ -48,12 +52,12 @@ echo
 echo "-- 1. Ha tang"
 result T01 "MLflow /health" 200 "$(http_code "${MLFLOW}/health")"
 ALIAS_JSON="$(curl -s --max-time 10 \
-  "${MLFLOW}/api/2.0/mlflow/registered-models/alias?name=ecg_classifier&alias=staging")"
+  "${MLFLOW}/api/2.0/mlflow/registered-models/alias?name=ecg_classifier&alias=${ALIAS}")"
 ALIAS_VER="$(python3 -c 'import json,sys
 try: print(json.loads(sys.argv[1])["model_version"]["version"])
 except Exception: print("khong_co")' "${ALIAS_JSON}")"
-result T02 "Registry co ecg_classifier@staging" co "$([ "${ALIAS_VER}" != khong_co ] && echo co || echo khong)"
-echo "      staging -> version ${ALIAS_VER}"
+result T02 "Registry co ecg_classifier@${ALIAS}" co "$([ "${ALIAS_VER}" != khong_co ] && echo co || echo khong)"
+echo "      ${ALIAS} -> version ${ALIAS_VER}"
 result T03 "api /livez" 200 "$(http_code "${API}/livez")"
 result T04 "api /readyz (model da nap)" 200 "$(http_code "${API}/readyz")"
 
@@ -70,7 +74,7 @@ print("dung" if ok else "sai")' "${WORK}/body.json" 2>/dev/null || echo sai)"
 result T06 "Du 6 truong, 5 lop, xac suat trong [0,1]" dung "${SCHEMA}"
 API_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("model_version"))' \
   "${WORK}/body.json" 2>/dev/null || echo ?)"
-result T07 "model_version khop alias staging" "${ALIAS_VER}" "${API_VER}"
+result T07 "model_version khop alias ${ALIAS}" "${ALIAS_VER}" "${API_VER}"
 cp "${WORK}/body.json" "${WORK}/first.json"
 post "${REC_DIR}/${REC}.dat" "${REC_DIR}/${REC}.hea" >/dev/null
 SAME="$(python3 -c 'import json,sys
@@ -96,7 +100,7 @@ result T16 "api van song sau cac request loi" 200 "$(http_code "${API}/readyz")"
 
 echo
 echo "-- 4. Giao dien"
-UI_CODE="$(curl -s -L -o "${WORK}/ui.html" -w '%{http_code}' --max-time 10 "${API}/ui/" || echo 000)"
+UI_CODE="$(curl -s -L -o "${WORK}/ui.html" -w '%{http_code}' --max-time 10 "${API}/ui/" || true)"
 result T17 "GET /ui/ tra trang HTML" 200 "${UI_CODE}"
 result T18 "Trang co form tai file va goi /predict" co \
   "$(grep -q 'id="files"' "${WORK}/ui.html" && grep -q '"/predict"' "${WORK}/ui.html" && echo co || echo khong)"

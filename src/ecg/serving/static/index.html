@@ -157,6 +157,8 @@
 
     .status.error { color: var(--trace); font-weight: 600; }
 
+    .status.warn { font-weight: 600; }
+
     /* Kết quả: thanh xác suất 0-100%, vạch chia mỗi 25%, vạch đậm là ngưỡng */
     #result[hidden] { display: none; }
 
@@ -339,7 +341,7 @@
         context: "Mô hình huấn luyện trên PTB-XL, ước lượng xác suất cho 5 nhóm chẩn đoán từ một bản ghi 10 giây.",
         pickTitle: "Bản ghi",
         pickAction: "Chọn hoặc kéo thả tệp .dat và .hea",
-        pickHelp: "Hai tệp của cùng một bản ghi WFDB, 100 Hz, ví dụ 00001_lr.dat và 00001_lr.hea.",
+        pickHelp: "Một tệp .dat và một tệp .hea dạng WFDB, 12 đạo trình, 100 Hz, 10 giây, ví dụ 00001_lr.dat và 00001_lr.hea.",
         none: "chưa chọn",
         run: "Phân loại",
         running: "Đang phân loại",
@@ -353,7 +355,7 @@
         disclaimer: "Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, không dùng để chẩn đoán.",
         needBoth: "Cần đủ 2 tệp: một tệp .dat và một tệp .hea.",
         wrongType: "Chỉ nhận tệp .dat và .hea.",
-        nameMismatch: "Hai tệp khác tên bản ghi. Chọn .dat và .hea của cùng một bản ghi.",
+        doneMismatch: "Đã phân loại xong. Lưu ý: tệp .dat không khớp checksum ghi trong tệp .hea, có thể là của bản ghi khác. Kết quả chỉ để tham khảo.",
         sending: "Đang gửi bản ghi tới mô hình.",
         done: "Đã phân loại xong.",
         rejected: "Bản ghi không hợp lệ: ",
@@ -366,7 +368,7 @@
         context: "A model trained on PTB-XL estimates the probability of 5 diagnostic groups from one 10-second record.",
         pickTitle: "Record",
         pickAction: "Choose or drop the .dat and .hea files",
-        pickHelp: "Both files of the same WFDB record at 100 Hz, for example 00001_lr.dat and 00001_lr.hea.",
+        pickHelp: "One .dat and one .hea WFDB file, 12 leads, 100 Hz, 10 seconds, for example 00001_lr.dat and 00001_lr.hea.",
         none: "not chosen",
         run: "Classify",
         running: "Classifying",
@@ -380,7 +382,7 @@
         disclaimer: "For academic use only. Not a medical device and not for diagnosis.",
         needBoth: "Both files are needed: one .dat and one .hea.",
         wrongType: "Only .dat and .hea files are accepted.",
-        nameMismatch: "The two files belong to different records. Choose the .dat and .hea of one record.",
+        doneMismatch: "Classified. Note: the .dat file does not match the checksum in the .hea file and may belong to another record. Treat the result with care.",
         sending: "Sending the record to the model.",
         done: "Classified.",
         rejected: "Invalid record: ",
@@ -435,8 +437,35 @@
       $("chart").replaceChildren();
     }
 
-    function stem(file) {
-      return file.name.replace(/\.[^.]+$/, "").toLowerCase();
+    // Tệp .dat có thuộc tệp .hea không: so checksum từng đạo trình ghi trong .hea với tổng
+    // mẫu trong .dat (mod 65536, như WFDB). Chỉ kiểm định dạng 16; không đủ thông tin thì bỏ qua.
+    // Trả "ok", "mismatch" hoặc "unknown".
+    async function checkPair(dat, hea) {
+      try {
+        const lines = (await hea.text()).split(/\r?\n/)
+          .map(line => line.trim())
+          .filter(line => line && !line.startsWith("#"));
+        const nsig = parseInt((lines[0] || "").split(/\s+/)[1], 10);
+        const signals = lines.slice(1, 1 + nsig).map(line => line.split(/\s+/));
+        if (!(nsig > 0) || signals.length !== nsig) return "unknown";
+        if (signals.some(f => f[1] !== "16" || f.length < 7 || !/^-?\d+$/.test(f[6]))) return "unknown";
+        if (new Set(signals.map(f => f[0])).size !== 1) return "unknown";
+
+        const view = new DataView(await dat.arrayBuffer());
+        const frames = Math.floor(view.byteLength / (2 * nsig));
+        if (frames === 0) return "mismatch";
+        const sums = new Array(nsig).fill(0);
+        for (let i = 0; i < frames; i++) {
+          for (let c = 0; c < nsig; c++) {
+            sums[c] += view.getInt16((i * nsig + c) * 2, true);
+          }
+        }
+        const mod = v => ((v % 65536) + 65536) % 65536;
+        const same = signals.every((f, c) => mod(sums[c]) === mod(parseInt(f[6], 10)));
+        return same ? "ok" : "mismatch";
+      } catch {
+        return "unknown";
+      }
     }
 
     function render(data) {
@@ -530,7 +559,8 @@
 
     $("run").addEventListener("click", async () => {
       if (!files.dat || !files.hea) return setStatus("needBoth", "error");
-      if (stem(files.dat) !== stem(files.hea)) return setStatus("nameMismatch", "error");
+      // Tên tệp không quan trọng; .dat không khớp checksum của .hea thì vẫn gửi, chỉ cảnh báo.
+      const mismatch = (await checkPair(files.dat, files.hea)) === "mismatch";
 
       const form = new FormData();
       form.append("dat", files.dat);
@@ -564,7 +594,8 @@
         }
         render(data);
         lastResult = data;
-        setStatus("done");
+        if (mismatch) setStatus("doneMismatch", "warn");
+        else setStatus("done");
       } catch (error) {
         setStatus("serverError", "error", error.message);
       } finally {
