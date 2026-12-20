@@ -168,3 +168,6 @@ def test_ui_page_is_served(client):
     # Không chặn theo tên tệp; .dat không khớp checksum của .hea thì chỉ cảnh báo.
     assert "nameMismatch" not in response.text
     assert "checkPair" in response.text and "doneMismatch" in response.text
+    # Vẽ tín hiệu 12 đạo trình trên giấy ECG 25 mm/s, 10 mm/mV.
+    assert 'id="ecg"' in response.text
+    assert "drawEcg" in response.text and "speed: 25, gain: 10" in response.text

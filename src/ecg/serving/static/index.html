@@ -159,6 +159,22 @@
 
     .status.warn { font-weight: 600; }
 
+    /* Tín hiệu: giấy ECG vẽ bằng canvas */
+    #trace[hidden], #trace [hidden] { display: none; }
+
+    .ecg {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--paper);
+    }
+
+    .note {
+      margin: 8px 0 0;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+
     /* Kết quả: thanh xác suất 0-100%, vạch chia mỗi 25%, vạch đậm là ngưỡng */
     #result[hidden] { display: none; }
 
@@ -311,6 +327,13 @@
       </div>
     </section>
 
+    <section id="trace" aria-labelledby="trace-title" hidden>
+      <h2 id="trace-title" data-i18n="traceTitle">Tín hiệu</h2>
+      <canvas id="ecg" class="ecg" role="img" aria-label="ECG 12 leads"></canvas>
+      <p id="traceNote" class="note" data-i18n="traceNote">Tín hiệu gốc trong tệp, chưa lọc. 25 mm/s, 10 mm/mV, ô nhỏ 1 mm, ô lớn 5 mm. Xung vuông đầu mỗi hàng là 1 mV. Bốn cột, mỗi cột 2,5 giây liên tiếp; hàng dưới cùng là đạo trình II đủ 10 giây. Màn hình giữ đúng tỉ lệ, không đảm bảo đúng milimét thật.</p>
+      <p id="traceError" class="note" data-i18n="traceFail" hidden>Không vẽ được tín hiệu (chỉ vẽ tệp WFDB định dạng 16). Vẫn phân loại được.</p>
+    </section>
+
     <section id="result" aria-labelledby="result-title" hidden>
       <h2 id="result-title" data-i18n="resultTitle">Kết quả</h2>
       <div class="chart" id="chart"></div>
@@ -343,6 +366,9 @@
         pickAction: "Chọn hoặc kéo thả tệp .dat và .hea",
         pickHelp: "Một tệp .dat và một tệp .hea dạng WFDB, 12 đạo trình, 100 Hz, 10 giây, ví dụ 00001_lr.dat và 00001_lr.hea.",
         none: "chưa chọn",
+        traceTitle: "Tín hiệu",
+        traceNote: "Tín hiệu gốc trong tệp, chưa lọc. 25 mm/s, 10 mm/mV, ô nhỏ 1 mm, ô lớn 5 mm. Xung vuông đầu mỗi hàng là 1 mV. Bốn cột, mỗi cột 2,5 giây liên tiếp; hàng dưới cùng là đạo trình II đủ 10 giây. Màn hình giữ đúng tỉ lệ, không đảm bảo đúng milimét thật.",
+        traceFail: "Không vẽ được tín hiệu (chỉ vẽ tệp WFDB định dạng 16). Vẫn phân loại được.",
         run: "Phân loại",
         running: "Đang phân loại",
         resultTitle: "Kết quả",
@@ -370,6 +396,9 @@
         pickAction: "Choose or drop the .dat and .hea files",
         pickHelp: "One .dat and one .hea WFDB file, 12 leads, 100 Hz, 10 seconds, for example 00001_lr.dat and 00001_lr.hea.",
         none: "not chosen",
+        traceTitle: "Signal",
+        traceNote: "Raw signal from the file, not filtered. 25 mm/s, 10 mm/mV, small square 1 mm, large square 5 mm. The square pulse at the start of each row is 1 mV. Four columns of 2.5 consecutive seconds each; the bottom row is lead II for the full 10 seconds. The screen keeps the proportions, not true millimetres.",
+        traceFail: "Cannot draw the signal (only WFDB format 16 is drawn). Classification still works.",
         run: "Classify",
         running: "Classifying",
         resultTitle: "Result",
@@ -428,6 +457,7 @@
       setStatus(null);
       showFiles();
       clearResult();
+      updateTrace();
     }
 
     // Đổi tệp thì kết quả cũ không còn thuộc bản ghi đang chọn.
@@ -467,6 +497,179 @@
         return "unknown";
       }
     }
+
+    // ---- Vẽ tín hiệu ----
+    // Đọc tệp .hea theo định dạng header WFDB: dòng bản ghi "tên số_tín_hiệu tần_số số_mẫu",
+    // mỗi dòng tín hiệu "tệp định_dạng gain(baseline)/đơn_vị adc_res adc_zero init checksum block mô_tả".
+    // Thiếu gain hoặc gain 0 thì WFDB lấy 200; thiếu baseline thì lấy adc_zero; thiếu tần số lấy 250.
+    function parseHeader(text) {
+      const lines = text.split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line && !line.startsWith("#"));
+      const head = (lines[0] || "").split(/\s+/);
+      const nsig = parseInt(head[1], 10);
+      const fs = parseFloat(head[2]) || 250;
+      if (!(nsig > 0) || lines.length < 1 + nsig) return null;
+
+      const signals = [];
+      for (const line of lines.slice(1, 1 + nsig)) {
+        const f = line.split(/\s+/);
+        if (f[1] !== "16") return null;
+        const m = /^([-+\d.eE]+)(?:\((-?\d+)\))?(?:\/(\S+))?$/.exec(f[2] || "");
+        const gain = m ? parseFloat(m[1]) || 200 : 200;
+        const zero = parseInt(f[4], 10) || 0;
+        const baseline = m && m[2] !== undefined ? parseInt(m[2], 10) : zero;
+        const unit = m && m[3] ? m[3] : "mV";
+        const toMv = unit === "mV" ? 1 : unit === "uV" ? 0.001 : null;
+        if (toMv === null) return null;
+        signals.push({ file: f[0], gain, baseline, toMv, name: f.slice(8).join(" ") });
+      }
+      if (new Set(signals.map(s => s.file)).size !== 1) return null;
+      return { fs, signals };
+    }
+
+    // Định dạng 16: mỗi mẫu là số nguyên 16 bit little-endian, các đạo trình xen kẽ theo từng thời điểm.
+    // Đổi ra mV: (giá trị - baseline) / gain.
+    async function readRecord(dat, hea) {
+      const header = parseHeader(await hea.text());
+      if (!header) return null;
+      const n = header.signals.length;
+      const view = new DataView(await dat.arrayBuffer());
+      const frames = Math.floor(view.byteLength / (2 * n));
+      if (frames < 2) return null;
+
+      const leads = new Map();
+      header.signals.forEach((s, c) => {
+        const mv = new Float32Array(frames);
+        for (let i = 0; i < frames; i++) {
+          mv[i] = (view.getInt16((i * n + c) * 2, true) - s.baseline) / s.gain * s.toMv;
+        }
+        leads.set(s.name.toUpperCase() || String(c), mv);
+      });
+      // Thiếu tên đạo trình nhưng đủ 12 tín hiệu: theo thứ tự chuẩn như PTB-XL.
+      if (!leads.has("II") && n === 12) {
+        const order = ["I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2", "V3", "V4", "V5", "V6"];
+        const arrays = [...leads.values()];
+        leads.clear();
+        order.forEach((name, c) => leads.set(name, arrays[c]));
+      }
+      return { fs: header.fs, leads };
+    }
+
+    // Bố cục 12 đạo trình (Kligfield et al., 2007): 4 cột x 3 hàng, mỗi cột 2,5 s nối tiếp nhau,
+    // cộng dải nhịp đạo trình II 10 s. Giấy ECG: 25 mm/s, 10 mm/mV.
+    const PAPER = { speed: 25, gain: 10, left: 10, width: 250, top: 20, pitch: 30, rows: 4 };
+    const COLUMNS = [["I", "II", "III"], ["aVR", "aVL", "aVF"], ["V1", "V2", "V3"], ["V4", "V5", "V6"]];
+
+    function drawEcg(record) {
+      const canvas = $("ecg");
+      const P = PAPER;
+      const widthMm = P.left + P.width + 2;
+      const heightMm = P.top + P.pitch * (P.rows - 1) + 15;
+      const cssWidth = canvas.clientWidth || 720;
+      const s = cssWidth / widthMm;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.style.height = (heightMm * s) + "px";
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(heightMm * s * dpr);
+
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
+      ctx.clearRect(0, 0, widthMm, heightMm);
+
+      // Lưới: ô nhỏ 1 mm (bỏ khi màn hình quá hẹp), ô lớn 5 mm.
+      const grid = (step, color, lineMm) => {
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineMm;
+        for (let x = 0; x <= widthMm; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, heightMm); }
+        for (let y = 0; y <= heightMm; y += step) { ctx.moveTo(0, y); ctx.lineTo(widthMm, y); }
+        ctx.stroke();
+      };
+      if (s >= 2) grid(1, "#f3d3cf", 0.5 / s);
+      grid(5, "#e2a29b", 1 / s);
+
+      const yOf = (base, mv) => base - mv * P.gain;
+      const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#22303c";
+      ctx.strokeStyle = ink;
+      ctx.fillStyle = ink;
+      ctx.lineWidth = 1.2 / s;
+      ctx.lineJoin = "round";
+      ctx.font = (11 / s) + "px system-ui, sans-serif";
+
+      const trace = (mv, base, fromS, toS) => {
+        const fs = record.fs;
+        const first = Math.max(0, Math.floor(fromS * fs));
+        const last = Math.min(mv.length - 1, Math.ceil(toS * fs));
+        ctx.beginPath();
+        for (let i = first; i <= last; i++) {
+          const x = P.left + (i / fs) * P.speed;
+          const y = yOf(base, mv[i]);
+          if (i === first) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+
+      const seconds = P.width / P.speed;
+      const colSeconds = seconds / COLUMNS.length;
+      for (let r = 0; r < P.rows; r++) {
+        const base = P.top + r * P.pitch;
+        // Xung chuẩn 1 mV, rộng 0,2 s.
+        ctx.beginPath();
+        ctx.moveTo(2, base);
+        ctx.lineTo(3, base);
+        ctx.lineTo(3, yOf(base, 1));
+        ctx.lineTo(8, yOf(base, 1));
+        ctx.lineTo(8, base);
+        ctx.lineTo(9, base);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(P.left, 0, P.width, heightMm);
+        ctx.clip();
+        if (r < 3) {
+          COLUMNS.forEach((col, c) => {
+            const x0 = P.left + c * colSeconds * P.speed;
+            const mv = record.leads.get(col[r].toUpperCase());
+            if (mv) trace(mv, base, c * colSeconds, (c + 1) * colSeconds);
+            ctx.fillText(col[r], x0 + 1, base - 11);
+            if (c > 0) {
+              ctx.beginPath();
+              ctx.moveTo(x0, base - 4);
+              ctx.lineTo(x0, base + 4);
+              ctx.stroke();
+            }
+          });
+        } else {
+          const mv = record.leads.get("II");
+          if (mv) trace(mv, base, 0, seconds);
+          ctx.fillText("II", P.left + 1, base - 11);
+        }
+        ctx.restore();
+      }
+    }
+
+    let lastRecord = null;
+    let traceToken = 0;
+
+    async function updateTrace() {
+      const token = ++traceToken;
+      lastRecord = null;
+      $("trace").hidden = true;
+      if (!files.dat || !files.hea) return;
+      let record = null;
+      try { record = await readRecord(files.dat, files.hea); } catch { record = null; }
+      if (token !== traceToken) return;
+      lastRecord = record;
+      $("trace").hidden = false;
+      $("ecg").hidden = !record;
+      $("traceNote").hidden = !record;
+      $("traceError").hidden = Boolean(record);
+      if (record) drawEcg(record);
+    }
+
+    window.addEventListener("resize", () => { if (lastRecord) drawEcg(lastRecord); });
 
     function render(data) {
       const chart = $("chart");
