@@ -22,3 +22,6 @@ mlflow.db
 
 # DVC processed data
 /data/processed/
+
+# Tập dữ liệu drift (ecg.monitoring.make_drift_set), tạo lại được bằng script
+/data/drift/
