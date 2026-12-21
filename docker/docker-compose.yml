@@ -7,7 +7,7 @@
 name: ecg-mlops
 services:
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v3.17.2@sha256:2cc40b3208991940d824d04f339833a0b69507569012aa5ec545690608602fc0
+    image: ghcr.io/mlflow/mlflow:v3.18.2@sha256:fd627a926b12cc242fa12617b5709dfe3b272a842b85ede1d7117a3edd4ee5e7
     user: "1000:1000"
     environment:
       HOME: /tmp

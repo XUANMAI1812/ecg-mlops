@@ -11,7 +11,7 @@ torch==2.14.1
 # torch cần setuptools; index torch CPU kèm bản cũ có lỗ hổng, pin bản mới từ PyPI
 setuptools==84.2.1
 scikit-learn==1.9.1
-mlflow==3.17.2
+mlflow==3.18.2
 bentoml==1.4.40
 # mlflow và bentoml cần fastapi, uvicorn; pin để image serve không tự lấy bản khác
 fastapi==0.143.3
