@@ -824,6 +824,21 @@ triển khai là `<account>.dkr.ecr.<region>.amazonaws.com/ecg-serve`), `ECG_SER
 `production`; đặt `staging` để thử bản staging, rồi `docker compose up -d api`). MLflow chỉ chấp nhận header `Host` là `mlflow:5000`, `localhost:*`, `127.0.0.1:*`
 (`--allowed-hosts`); thêm tên khác vào đây nếu truy cập MLflow bằng tên khác.
 
+Nâng phiên bản MLflow server (ví dụ 3.17.2 lên 3.18.2): bản mới có thể thêm bảng hoặc cột vào cơ
+sở dữ liệu. Với SQLite, server bản mới tự nâng schema ngay lần khởi động đầu tiên, và sau đó bản
+cũ không mở được cơ sở dữ liệu này nữa (báo `Detected out-of-date database schema`). Vì vậy:
+
+1. Sao lưu `~/mlflow/mlflow_data` trước (bản sao lưu là cách duy nhất để quay về bản cũ).
+2. Thử bản mới trên một bản sao của dữ liệu ở máy khác, không trên dữ liệu đang chạy.
+3. Đổi dòng `image:` của service `mlflow` trong `~/mlflow/compose.yaml` (giống
+   `docker/docker-compose.yml`), rồi `cd ~/mlflow && docker compose up -d mlflow`. Service `api`
+   vẫn chạy; client `mlflow` bản cũ trong image `api` gọi được server bản mới qua HTTP.
+4. Nâng `mlflow` trong `requirements/serve.txt` cùng bản với server, và cài lại requirements ở
+   mọi máy huấn luyện.
+
+Không trỏ client `mlflow` bản mới thẳng vào file SQLite của server (`sqlite:///...`): client
+cũng tự nâng schema như server.
+
 ## 20. Dữ liệu đã tiền xử lý (DVC stage `preprocess`)
 
 Stage `preprocess` trong `dvc.yaml` đọc `data/raw/ptb-xl`, chạy `scripts/preprocess_ptbxl.py`
@@ -892,3 +907,32 @@ mỗi lần deploy hoặc chuyển alias:
 Alias được kiểm lấy từ `ECG_MODEL_ALIAS` trong `~/mlflow/.env` (mặc định `production`). Kết quả
 in bảng PASS/FAIL và lưu vào `e2e_report_<thời gian>.txt` trong thư mục đang đứng. Tất cả PASS
 thì mã thoát 0.
+
+## 23. Mở giao diện ra internet (Tailscale Funnel)
+
+Giao diện `/ui` và `/predict` được mở ra internet qua [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel),
+không mở thêm cổng nào trong Security Group (vẫn chỉ cổng 22) và không lộ IP máy triển khai.
+MLflow (cổng 5000) và các đường khác của `api` (`/metrics`, `/livez`, `/readyz`) không ra internet.
+
+Cần: tài khoản Tailscale, tailnet bật MagicDNS và HTTPS certificates. Trên máy triển khai:
+
+    curl -fsSL https://tailscale.com/install.sh | sh
+    sudo tailscale up --hostname=<tên-máy>
+    sudo tailscale funnel --bg --set-path /ui http://127.0.0.1:8000/ui
+    sudo tailscale funnel --bg --set-path /predict http://127.0.0.1:8000/predict
+    tailscale funnel status
+
+Lần đầu chạy `tailscale funnel`, Tailscale mở trang web xin phép bật Funnel cho tailnet.
+`tailscale funnel status` phải có 2 đường `/ui` và `/predict` (Funnel on). Địa chỉ có dạng
+`https://<tên-máy>.<tên-tailnet>.ts.net/ui/`. `--bg` giữ cấu hình qua các lần khởi động lại máy,
+nên sau mỗi lần bật máy link tự hoạt động lại.
+
+Kiểm từ một mạng khác (ví dụ 4G): `/ui/` trả 200, `/metrics` và `/livez` trả 404.
+Đóng hẳn: `sudo tailscale funnel reset` (`tailscale funnel status` in `No serve config`).
+
+Nếu một máy không mở được link trong khi máy khác mở được: Funnel đi qua relay của Tailscale và
+DNS trả về nhiều IP relay; mạng của máy đó có thể không tới được một relay. Kiểm bằng
+`curl -v --resolve <tên-máy>.<tên-tailnet>.ts.net:443:<IP-relay> https://<tên-máy>.<tên-tailnet>.ts.net/ui/`
+với từng IP trong `nslookup <tên-máy>.<tên-tailnet>.ts.net`; IP nào trả 200 thì ghi vào file
+`hosts` của máy đó. Không vào được qua relay nào thì xem giao diện qua SSH tunnel
+(`ssh -L 8200:127.0.0.1:8000 <may-trien-khai>`, mở `http://127.0.0.1:8200/ui/`).

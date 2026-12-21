@@ -1,8 +1,3 @@
 # Lỗ hổng Trivy bỏ qua có chủ đích (CI chặn CRITICAL và HIGH đã có bản vá).
 # Mỗi dòng: mã lỗ hổng, hạn xem lại (exp:), lý do ở dòng chú thích phía trên.
 # Quá hạn thì Trivy báo lại và CI đỏ: xem lại rồi sửa hoặc gia hạn kèm lý do mới.
-
-# mlflow 3.17.2: path traversal ở FileStore (POST /api/3.0/mlflow/traces), bản vá 3.18.0.
-# Dự án không dùng FileStore (MLflow server dùng SQLite); image không chạy MLflow server.
-# Nâng mlflow cần nâng cùng server trên EC2, làm riêng.
-CVE-2026-53995 exp:2027-01-31
