@@ -5,6 +5,11 @@ nên phải truyền --allow-test. Kết quả (AUC, F1, confusion matrix theo t
 ghi thành artifact evaluation/<split>.json trong chính run đó; không ghi thêm
 metric nào vào run.
 
+Đánh giá trên dữ liệu khác data/processed (ví dụ tập drift của
+ecg.monitoring.make_drift_set) phải đặt tên artifact riêng bằng --artifact-name,
+để không ghi đè evaluation/<split>.json của dữ liệu sạch. Trường processed_dir
+trong JSON ghi rõ dữ liệu đã dùng.
+
 Ngưỡng mặc định 0,5 cho mọi lớp. Truyền --thresholds <file.json> để dùng ngưỡng
 D7 riêng cho từng lớp (chọn trên fold 9); trường run_id trong file phải trùng
 --run-id.
@@ -14,6 +19,9 @@ Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
     PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> --sample-n 200
     PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> \
         --split test --allow-test --thresholds thresholds.json
+    PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> \
+        --split test --allow-test --thresholds thresholds.json \
+        --processed-dir data/drift/gaussian-snr10 --artifact-name test-gaussian-snr10.json
 """
 
 from __future__ import annotations
@@ -36,6 +44,7 @@ from ecg.data.labels import SUPERCLASSES
 from ecg.models.train import DEFAULT_TRACKING_URI, calculate_metrics
 
 SPLIT_FOLDS = {"val": (9,), "test": (10,)}
+DEFAULT_PROCESSED_DIR = Path("data/processed")
 THRESHOLD = 0.5  # ngưỡng mặc định khi không truyền --thresholds
 
 
@@ -199,6 +208,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Đường dẫn file JSON chứa ngưỡng D7 riêng cho từng lớp.",
     )
+    parser.add_argument(
+        "--artifact-name",
+        default=None,
+        help=(
+            "Tên file kết quả trong evaluation/ (mặc định <split>.json). Bắt buộc khi "
+            "--processed-dir khác data/processed."
+        ),
+    )
 
     args = parser.parse_args(argv)
 
@@ -208,8 +225,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--batch-size phải >= 1")
     if args.sample_n is not None and args.sample_n < 1:
         parser.error("--sample-n phải >= 1")
+    if args.artifact_name is not None and (
+        Path(args.artifact_name).name != args.artifact_name
+        or not args.artifact_name.endswith(".json")
+    ):
+        parser.error("--artifact-name phải là tên file .json, không có thư mục")
+    if not _is_default_processed_dir(args.processed_dir) and args.artifact_name in (
+        None,
+        *(f"{split}.json" for split in SPLIT_FOLDS),
+    ):
+        parser.error(
+            "--processed-dir khác data/processed cần --artifact-name khác "
+            f"{', '.join(f'{split}.json' for split in SPLIT_FOLDS)}, để không ghi đè "
+            "kết quả của dữ liệu sạch"
+        )
 
     return args
+
+
+def _is_default_processed_dir(processed_dir: str | None) -> bool:
+    """True khi không truyền --processed-dir hoặc trỏ đúng data/processed."""
+    if processed_dir is None:
+        return True
+    return Path(processed_dir).resolve() == DEFAULT_PROCESSED_DIR.resolve()
 
 
 def _clean(value: float) -> float | None:
@@ -348,12 +386,13 @@ def main(argv: list[str] | None = None) -> None:
         "folds": list(folds),
         "sample_n": args.sample_n,
         "seed": args.seed,
+        "processed_dir": args.processed_dir,
         "superclasses": list(SUPERCLASSES),
         **evaluate_predictions(targets, probabilities, thresholds),
     }
 
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / f"{args.split}.json"
+        path = Path(tmp) / (args.artifact_name or f"{args.split}.json")
         path.write_text(
             json.dumps(result, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -373,7 +412,7 @@ def main(argv: list[str] | None = None) -> None:
             f"tp={cm['tp']} fp={cm['fp']} fn={cm['fn']} tn={cm['tn']}"
         )
 
-    print(f"Artifact: evaluation/{args.split}.json")
+    print(f"Artifact: evaluation/{path.name}")
 
 
 if __name__ == "__main__":
