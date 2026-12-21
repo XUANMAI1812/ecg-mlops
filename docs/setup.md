@@ -952,7 +952,7 @@ Evidently không gửi telemetry.
        PYTHONPATH=src python -m ecg.monitoring.make_drift_set --scenario none \
            --folds 9 10 --output-dir data/drift/clean
        PYTHONPATH=src python -m ecg.monitoring.make_drift_set --scenario gaussian \
-           --snr-db 10 --fraction 0.5 --folds 10 --output-dir data/drift/gaussian-snr10
+           --snr-db 0 --fraction 0.5 --folds 10 --output-dir data/drift/gaussian-snr0
        PYTHONPATH=src python -m ecg.monitoring.make_drift_set --scenario baseline \
            --amplitude-mv 0.5 --freq-hz 0.2 --fraction 0.5 --folds 10 \
            --output-dir data/drift/baseline
@@ -961,24 +961,52 @@ Evidently không gửi telemetry.
    `baseline` (trôi đường nền, sóng sin tần số thấp). Cùng `--seed` thì ra cùng kết quả.
    `data/drift/` không đưa vào git.
 
+   Mức SNR chọn trên fold 9 (fold 10 chỉ dùng để đánh giá cuối): tạo tập fold 9 có 50% bản ghi
+   nhiễu ở từng mức, đánh giá model `production`, lấy mức cao nhất làm AUC macro giảm ít nhất
+   0,03 so với fold 9 sạch (0.906843). Kết quả (2026-12-21):
+
+   | SNR (dB) | 20 | 10 | 5 | 0 | -5 |
+   |---|---|---|---|---|---|
+   | AUC macro fold 9 | 0.906563 | 0.903498 | 0.895676 | 0.876410 | 0.846829 |
+   | Giảm | 0.0003 | 0.0033 | 0.0112 | 0.0304 | 0.0600 |
+
+   Chọn SNR 0 dB.
+
 2. Báo cáo (`ecg.monitoring.drift_report`). Tham chiếu là fold 9 sạch; `--model-uri` thêm cột
    xác suất 5 lớp của model (cần SSH tunnel tới MLflow).
 
        DO_NOT_TRACK=1 PYTHONPATH=src python -m ecg.monitoring.drift_report \
            --reference-dir data/drift/clean --reference-fold 9 \
-           --current-dir data/drift/gaussian-snr10 --current-fold 10 \
+           --current-dir data/drift/gaussian-snr0 --current-fold 10 \
            --model-uri models:/ecg_classifier@production \
-           --output-dir reports/drift/gaussian-snr10
+           --output-dir reports/drift/gaussian-snr0 --log-mlflow
 
    Mỗi cột chạy PSI (drift khi PSI >= 0,1) và KS (drift khi p-value < 0,05); có drift chung
    khi ít nhất một nửa số cột drift theo PSI. Đổi bằng `--psi-threshold`, `--ks-threshold`,
    `--drift-share`. Kết quả: `report.html`, `report.json`, `summary.json` trong
-   `--output-dir`; `--log-mlflow` ghi thêm một run vào experiment `ecg-drift`.
+   `--output-dir`; `--log-mlflow` ghi thêm một run vào experiment `ecg-drift` (tên run là tên
+   thư mục `--output-dir`, metrics là PSI từng cột, artifact là 3 file trên trong `drift/`).
+   Với `--model-uri`, báo cáo có 12 cột: 6 đặc trưng tín hiệu, xác suất 5 lớp và `n_positive`
+   (số lớp có xác suất >= 0,5).
+
+   Kết quả với tham chiếu fold 9 sạch, hiện tại fold 10 (2026-12-21, model `production`):
+
+   | Tập hiện tại | Cột drift theo PSI | `dataset_drift` | Cột model drift |
+   |---|---|---|---|
+   | Sạch (đối chứng) | 0/12 | False | Không |
+   | Nhiễu Gaussian SNR 0 dB | 10/12 | True | 5 cột xác suất (PSI 0,22–0,33) |
+   | Trôi đường nền 0,5 mV, 0,2 Hz | 1/12 (`baseline_ratio`) | False | Không (PSI <= 0,015) |
+
+   Trôi đường nền làm dữ liệu thô đổi nhưng bộ lọc 0,5–40 Hz chặn được, model không đổi. Nhiễu
+   Gaussian nằm trong dải model nhận, làm cả đặc trưng tín hiệu lẫn xác suất của model đổi.
+
+   Xem `report.html`: mở giao diện MLflow, experiment `ecg-drift`, chọn run, tab Artifacts,
+   thư mục `drift/`, tải `report.html` về rồi mở bằng trình duyệt.
 
 3. Đánh giá model trên tập drift: `evaluate.py` với `--processed-dir` trỏ vào thư mục drift.
    Thư mục khác `data/processed` bắt buộc `--artifact-name`, để không ghi đè kết quả của dữ
    liệu sạch:
 
        PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> --split test --allow-test \
-           --thresholds thresholds.json --processed-dir data/drift/gaussian-snr10 \
-           --artifact-name test-gaussian-snr10.json
+           --thresholds thresholds.json --processed-dir data/drift/gaussian-snr0 \
+           --artifact-name test-gaussian-snr0.json
