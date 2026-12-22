@@ -10,6 +10,7 @@ from ecg.train.evaluate import (
     evaluate_predictions,
     parse_args,
     select_thresholds,
+    write_thresholds,
 )
 
 
@@ -206,3 +207,39 @@ def test_select_thresholds_rejects_invalid_probabilities(invalid_probability):
 
     with pytest.raises(ValueError):
         select_thresholds(targets, probabilities)
+
+
+def test_save_thresholds_only_on_validation():
+    args = parse_args(["--run-id", "abc", "--save-thresholds", "thr.json"])
+    assert args.save_thresholds == "thr.json"
+
+    with pytest.raises(SystemExit):
+        parse_args(
+            [
+                "--run-id",
+                "abc",
+                "--split",
+                "test",
+                "--allow-test",
+                "--save-thresholds",
+                "thr.json",
+            ]
+        )
+
+
+def test_write_thresholds_is_readable_by_load_thresholds(tmp_path):
+    thresholds = {name: 0.3 + 0.1 * i for i, name in enumerate(SUPERCLASSES)}
+    path = write_thresholds(
+        tmp_path / "run" / "thresholds.json", "abc", thresholds, "data/drift/x"
+    )
+
+    content = json.loads(path.read_text(encoding="utf-8"))
+    assert content["run_id"] == "abc"
+    assert content["folds"] == [9]
+    assert content["processed_dir"] == "data/drift/x"
+    assert _load_thresholds(path, "abc") == thresholds
+
+
+def test_write_thresholds_rejects_missing_class(tmp_path):
+    with pytest.raises(ValueError, match="Thiếu"):
+        write_thresholds(tmp_path / "t.json", "abc", {"NORM": 0.5}, None)

@@ -14,6 +14,10 @@ Ngưỡng mặc định 0,5 cho mọi lớp. Truyền --thresholds <file.json> �
 D7 riêng cho từng lớp (chọn trên fold 9); trường run_id trong file phải trùng
 --run-id.
 
+--save-thresholds <file.json> (chỉ với --split val): chọn ngưỡng D7 trên fold 9 bằng
+select_thresholds, ghi file có run_id (dùng được ngay với --thresholds và
+scripts/register_model.py) và log file đó vào evaluation/ của run.
+
 Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
     PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id>
     PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> --sample-n 200
@@ -22,6 +26,8 @@ Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
     PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> \
         --split test --allow-test --thresholds thresholds.json \
         --processed-dir data/drift/gaussian-snr10 --artifact-name test-gaussian-snr10.json
+    PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> \
+        --save-thresholds artifacts/<run>/thresholds.json
 """
 
 from __future__ import annotations
@@ -46,6 +52,7 @@ from ecg.models.train import DEFAULT_TRACKING_URI, calculate_metrics
 SPLIT_FOLDS = {"val": (9,), "test": (10,)}
 DEFAULT_PROCESSED_DIR = Path("data/processed")
 THRESHOLD = 0.5  # ngưỡng mặc định khi không truyền --thresholds
+THRESHOLDS_ARTIFACT_PREFIX = "thresholds"  # evaluation/thresholds-<tên kết quả>.json
 
 
 def select_thresholds(
@@ -209,6 +216,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Đường dẫn file JSON chứa ngưỡng D7 riêng cho từng lớp.",
     )
     parser.add_argument(
+        "--save-thresholds",
+        default=None,
+        help=(
+            "Chọn ngưỡng D7 trên fold 9 và ghi ra file JSON này (chỉ với --split val)."
+        ),
+    )
+    parser.add_argument(
         "--artifact-name",
         default=None,
         help=(
@@ -225,6 +239,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--batch-size phải >= 1")
     if args.sample_n is not None and args.sample_n < 1:
         parser.error("--sample-n phải >= 1")
+    if args.save_thresholds is not None and args.split != "val":
+        parser.error(
+            "--save-thresholds chỉ dùng với --split val (ngưỡng chọn trên fold 9)"
+        )
     if args.artifact_name is not None and (
         Path(args.artifact_name).name != args.artifact_name
         or not args.artifact_name.endswith(".json")
@@ -329,6 +347,26 @@ def evaluate_predictions(
     }
 
 
+def write_thresholds(
+    path: str | Path,
+    run_id: str,
+    thresholds: dict[str, float],
+    processed_dir: str | None,
+) -> Path:
+    """Ghi file ngưỡng D7 theo định dạng _load_thresholds đọc được."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = {
+        "run_id": run_id,
+        "split": "val",
+        "folds": list(SPLIT_FOLDS["val"]),
+        "processed_dir": processed_dir,
+        "thresholds": _validate_thresholds(thresholds),
+    }
+    path.write_text(json.dumps(content, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
 def predict_probabilities(model, dataset: ECGDataset, batch_size: int):
     """Chạy model (đầu ra là logits) trên dataset, trả về targets và xác suất."""
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
@@ -399,6 +437,16 @@ def main(argv: list[str] | None = None) -> None:
         )
         client.log_artifact(args.run_id, str(path), "evaluation")
 
+        if args.save_thresholds is not None:
+            selected = select_thresholds(targets, probabilities)
+            saved = write_thresholds(
+                args.save_thresholds, args.run_id, selected, args.processed_dir
+            )
+            # Bản sao trong run, đặt tên theo file kết quả để biết chọn trên dữ liệu nào.
+            copy = Path(tmp) / f"{THRESHOLDS_ARTIFACT_PREFIX}-{path.name}"
+            copy.write_text(saved.read_text(encoding="utf-8"), encoding="utf-8")
+            client.log_artifact(args.run_id, str(copy), "evaluation")
+
     print(f"Run: {args.run_id} | split={args.split} | folds={list(folds)}")
     print(f"Records: {result['n_records']}")
     print(f"auc_macro={result['auc_macro']} | auc_micro={result['auc_micro']}")
@@ -413,6 +461,12 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     print(f"Artifact: evaluation/{path.name}")
+
+    if args.save_thresholds is not None:
+        values = " ".join(f"{name}={selected[name]:.2f}" for name in SUPERCLASSES)
+        print(f"Ngưỡng D7: {values}")
+        print(f"Thresholds: {saved}")
+        print(f"Artifact: evaluation/{copy.name}")
 
 
 if __name__ == "__main__":

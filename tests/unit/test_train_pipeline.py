@@ -89,10 +89,83 @@ def test_train_and_evaluate_pass_processed_dir(
     result = pipeline.train.fn(
         "cnn1d", 1, 16, 0.001, 42, 200, "data/raw/ptb-xl", processed_dir, "r"
     )
-    pipeline.evaluate.fn(run_id, 16, 42, 200, "data/raw/ptb-xl", processed_dir)
+    path = pipeline.evaluate.fn(
+        run_id, 16, 42, 200, "data/raw/ptb-xl", processed_dir, "artifacts/r/t.json"
+    )
 
     assert result == run_id
-    for args in calls:
-        tail = args[-2:] if expected else []
-        assert tail == expected
-        assert ("--processed-dir" in args) is bool(expected)
+    assert path == "artifacts/r/t.json"
+    train_args, evaluate_args = calls
+    if expected:
+        assert train_args[-2:] == expected
+    assert ("--processed-dir" in train_args) is bool(expected)
+    # Dữ liệu sạch: giữ tên evaluation/val.json, chỉ thêm file ngưỡng.
+    assert "--artifact-name" not in evaluate_args
+    assert evaluate_args[-2:] == ["--save-thresholds", "artifacts/r/t.json"]
+    assert ("--processed-dir" in evaluate_args) is bool(expected)
+
+
+def test_evaluate_names_artifact_for_other_processed_dir(pipeline, monkeypatch):
+    calls = []
+    monkeypatch.setattr(pipeline, "_run_module", lambda args: calls.append(args) or "")
+
+    pipeline.evaluate.fn(
+        "0" * 32, 16, 42, None, "data/raw/ptb-xl", "data/drift/train-x", "t.json"
+    )
+
+    args = calls[0]
+    index = args.index("--artifact-name")
+    assert args[index + 1] == "val-train-x.json"
+    assert args[-2:] == ["--save-thresholds", "t.json"]
+
+
+def test_val_artifact_name(pipeline):
+    assert pipeline.val_artifact_name(None) is None
+    assert pipeline.val_artifact_name("data/processed") is None
+    assert pipeline.val_artifact_name("data/processed/") is None
+    assert pipeline.val_artifact_name("data/drift/train-x") == "val-train-x.json"
+
+
+def test_check_processed_dir_requires_all_folds(pipeline, monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "REPO_ROOT", tmp_path)
+    folder = tmp_path / "data" / "drift" / "x"
+    folder.mkdir(parents=True)
+    for fold in range(1, 10):
+        (folder / f"fold_{fold}.npz").write_bytes(b"")
+
+    with pytest.raises(FileNotFoundError, match="fold_10.npz"):
+        pipeline.check_processed_dir.fn("data/drift/x")
+
+    (folder / "fold_10.npz").write_bytes(b"")
+    assert pipeline.check_processed_dir.fn("data/drift/x") == 10
+
+
+def test_register_passes_thresholds_and_alias(pipeline, monkeypatch):
+    calls = []
+    output = "Run abc đã có version 1, dùng lại\nModel: models:/ecg_classifier@staging -> version 2\n"
+    monkeypatch.setattr(
+        pipeline, "_run_module", lambda args: calls.append(args) or output
+    )
+
+    assert pipeline.register.fn("0" * 32, "t.json", "staging") == "2"
+    assert calls == [
+        [
+            "scripts/register_model.py",
+            "--run-id",
+            "0" * 32,
+            "--thresholds",
+            "t.json",
+            "--alias",
+            "staging",
+        ]
+    ]
+
+
+def test_parse_version_requires_model_line(pipeline):
+    with pytest.raises(ValueError, match="version"):
+        pipeline.parse_version("Đã tạo version 2 của ecg_classifier")
+
+
+def test_flow_refuses_to_register_sample_run(pipeline):
+    with pytest.raises(ValueError, match="sample_n"):
+        pipeline.train_pipeline.fn(sample_n=200, register_alias="staging")
