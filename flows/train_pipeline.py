@@ -1,9 +1,12 @@
-"""Prefect flow: chuẩn bị dữ liệu -> kiểm tra dữ liệu -> huấn luyện -> đánh giá
--> kiểm tra run MLflow.
+"""Prefect flow: chuẩn bị dữ liệu -> kiểm tra dữ liệu -> huấn luyện -> đánh giá và
+chọn ngưỡng D7 -> kiểm tra run MLflow -> (tuỳ chọn) đăng ký vào Model Registry.
 
 Mặc định (processed=True) bước đầu kéo dữ liệu bằng DVC, chạy lại stage preprocess
 nếu dữ liệu đã cũ, rồi train và evaluate đọc data/processed/fold_<k>.npz.
+processed_dir khác data/processed (ví dụ tập huấn luyện lại do
+ecg.monitoring.make_drift_set tạo): bỏ bước DVC, chỉ kiểm thư mục có đủ fold_1..10.
 processed=False: bỏ bước DVC, đọc WFDB thô và tiền xử lý từng bản ghi khi đọc.
+register_alias="staging": đăng ký model của run kèm ngưỡng D7 vừa chọn và gắn alias.
 Mỗi bước gọi module của dự án bằng tiến trình con (PYTHONPATH=src), nên flow không
 import code huấn luyện và không cần sửa train.py.
 
@@ -25,6 +28,9 @@ from prefect import flow, get_run_logger, task
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_RECORDS = 21799  # PTB-XL v1.0.3 (D9)
 RUN_ID_PATTERN = re.compile(r"^MLflow run: ([0-9a-f]{32})$", re.MULTILINE)
+VERSION_PATTERN = re.compile(r"^Model: models:/\S+@\S+ -> version (\d+)$", re.MULTILINE)
+DEFAULT_PROCESSED_DIR = "data/processed"
+N_FOLDS = 10
 
 
 def _env() -> dict[str, str]:
@@ -73,6 +79,33 @@ def parse_run_id(output: str) -> str:
             "Không thấy dòng 'MLflow run: <run_id>' trong output của train"
         )
     return matches[-1]
+
+
+def parse_version(output: str) -> str:
+    """Lấy số version từ dòng 'Model: models:/<tên>@<alias> -> version <N>'."""
+    matches = VERSION_PATTERN.findall(output)
+    if not matches:
+        raise ValueError(
+            "Không thấy dòng 'Model: ... -> version <N>' của register_model"
+        )
+    return matches[-1]
+
+
+def is_default_processed_dir(processed_dir: str) -> bool:
+    return (REPO_ROOT / processed_dir).resolve() == (
+        REPO_ROOT / DEFAULT_PROCESSED_DIR
+    ).resolve()
+
+
+def val_artifact_name(processed_dir: str | None) -> str | None:
+    """Tên kết quả fold 9 trong evaluation/: mặc định val.json cho dữ liệu sạch.
+
+    Dữ liệu khác data/processed dùng val-<tên thư mục>.json, để không ghi đè kết quả
+    của dữ liệu sạch (evaluate.py chặn trường hợp này).
+    """
+    if processed_dir is None or is_default_processed_dir(processed_dir):
+        return None
+    return f"val-{Path(processed_dir).name}.json"
 
 
 def stale_stages(status_output: str) -> list[str]:
@@ -138,6 +171,21 @@ def check_data(data_dir: str) -> int:
 
 
 @task
+def check_processed_dir(processed_dir: str) -> int:
+    """Kiểm thư mục dữ liệu không do DVC quản lý có đủ fold_1..10.npz."""
+    path = REPO_ROOT / processed_dir
+    missing = [
+        f"fold_{fold}.npz"
+        for fold in range(1, N_FOLDS + 1)
+        if not (path / f"fold_{fold}.npz").is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(f"{path} thiếu {', '.join(missing)}")
+    get_run_logger().info("Thư mục %s đủ %d fold", processed_dir, N_FOLDS)
+    return N_FOLDS
+
+
+@task
 def train(
     model: str,
     epochs: int,
@@ -184,7 +232,9 @@ def evaluate(
     sample_n: int | None,
     data_dir: str,
     processed_dir: str | None,
-) -> None:
+    thresholds_path: str,
+) -> str:
+    """Đánh giá fold 9 và chọn ngưỡng D7; trả về đường dẫn file ngưỡng."""
     # Cùng batch size, seed, sample_n với train để đánh giá đúng các bản ghi val
     # và ra đúng metric val đã log khi train.
     args = [
@@ -203,7 +253,12 @@ def evaluate(
         args += ["--sample-n", str(sample_n)]
     if processed_dir is not None:
         args += ["--processed-dir", processed_dir]
+    artifact_name = val_artifact_name(processed_dir)
+    if artifact_name is not None:
+        args += ["--artifact-name", artifact_name]
+    args += ["--save-thresholds", thresholds_path]
     _run_module(args)
+    return thresholds_path
 
 
 @task
@@ -219,6 +274,23 @@ def check_run(run_id: str, epochs: int) -> None:
     )
 
 
+@task
+def register(run_id: str, thresholds_path: str, alias: str) -> str:
+    """Đăng ký model của run kèm file ngưỡng, gắn alias; trả về số version."""
+    output = _run_module(
+        [
+            "scripts/register_model.py",
+            "--run-id",
+            run_id,
+            "--thresholds",
+            thresholds_path,
+            "--alias",
+            alias,
+        ]
+    )
+    return parse_version(output)
+
+
 @flow(name="ecg-train-pipeline", log_prints=True)
 def train_pipeline(
     model: str = "cnn1d",
@@ -229,20 +301,31 @@ def train_pipeline(
     sample_n: int | None = 200,
     data_dir: str = "data/raw/ptb-xl",
     processed: bool = True,
-    processed_dir: str = "data/processed",
+    processed_dir: str = DEFAULT_PROCESSED_DIR,
+    register_alias: str | None = None,
 ) -> str:
     """sample_n=None: train và đánh giá trên toàn bộ fold.
 
     processed=False: không dùng DVC, đọc WFDB thô trong data_dir như trước.
+    register_alias=None: không đăng ký; "staging" hoặc "production": đăng ký và gắn
+    alias đó (chỉ khi train trên toàn bộ dữ liệu).
     """
-    # Tên run theo quy ước <model>-<số epoch>ep; chạy tập mẫu thêm hậu tố -s<N>.
+    if register_alias is not None and sample_n is not None:
+        raise ValueError("Chỉ đăng ký model train trên toàn bộ dữ liệu (sample_n=null)")
+
+    # Tên run theo quy ước <model>-<số epoch>ep; chạy tập mẫu thêm hậu tố -s<N>;
+    # dữ liệu khác data/processed thêm tên thư mục.
     run_name = f"{model}-{epochs}ep"
     if sample_n is not None:
         run_name += f"-s{sample_n}"
+    if processed and not is_default_processed_dir(processed_dir):
+        run_name += f"-{Path(processed_dir).name}"
 
     # Metadata (nhãn, strat_fold) luôn đọc từ data_dir, kể cả khi dùng processed.
-    if processed:
+    if processed and is_default_processed_dir(processed_dir):
         prepare_data()
+    elif processed:
+        check_processed_dir(processed_dir)
     check_data(data_dir)
     fold_dir = processed_dir if processed else None
     run_id = train(
@@ -256,8 +339,19 @@ def train_pipeline(
         fold_dir,
         run_name,
     )
-    evaluate(run_id, batch_size, seed, sample_n, data_dir, fold_dir)
+    thresholds_path = evaluate(
+        run_id,
+        batch_size,
+        seed,
+        sample_n,
+        data_dir,
+        fold_dir,
+        f"artifacts/{run_name}/thresholds.json",
+    )
     check_run(run_id, epochs)
+    if register_alias is not None:
+        version = register(run_id, thresholds_path, register_alias)
+        print(f"Đã đăng ký: version {version}, alias {register_alias}")
     print(f"Xong: run {run_name} ({run_id})")
     return run_id
 

@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import random
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from ecg.models.model_factory import SUPPORTED_MODELS, build_model
 from ecg.train.tracking import RunTracker
 
 DEFAULT_TRACKING_URI = "http://127.0.0.1:5000"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DRIFT_SET_FILE = "drift_set.json"  # tham số tạo tập của ecg.monitoring.make_drift_set
 INPUT_SHAPE = (12, 1000)  # 12 chuyển đạo, 10 giây ở 100 Hz; không gồm batch
 
 
@@ -28,6 +31,47 @@ def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def git_tags(repo_root: Path = REPO_ROOT) -> dict[str, str]:
+    """Commit đang chạy và trạng thái sửa đổi, để biết run dùng code nào.
+
+    Trả về dict rỗng khi không có git hoặc không phải repo git (ví dụ trong image).
+    """
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    return {"git_commit": commit, "git_dirty": str(bool(status)).lower()}
+
+
+def data_files(data_dir: Path, processed_dir: str | None) -> list[Path]:
+    """File mô tả phiên bản dữ liệu của run, nếu có.
+
+    - <data_dir>.dvc: hash dữ liệu thô.
+    - dvc.lock (khi đọc data/processed): hash dữ liệu đã tiền xử lý của stage preprocess.
+    - <processed_dir>/drift_set.json: tham số tạo tập drift (kịch bản, SNR, seed).
+    """
+    files = [Path(f"{data_dir}.dvc")]
+    if processed_dir is not None:
+        processed = Path(processed_dir)
+        if processed.resolve() == (REPO_ROOT / "data" / "processed").resolve():
+            files.append(REPO_ROOT / "dvc.lock")
+        files.append(processed / DRIFT_SET_FILE)
+    return [path for path in files if path.is_file()]
 
 
 def calculate_metrics(targets: np.ndarray, probabilities: np.ndarray) -> dict:
@@ -279,7 +323,7 @@ def train(
     )
     pos_weight = calculate_pos_weight(train_targets).to(device)
 
-    tracker.set_tags({"model": args.model, "task": "superdiagnostic"})
+    tracker.set_tags({"model": args.model, "task": "superdiagnostic", **git_tags()})
     tracker.log_params(
         {
             "model": args.model,
@@ -298,10 +342,9 @@ def train(
             "torch_version": torch.__version__,
         }
     )
-    # File DVC của dữ liệu (chứa hash phiên bản), nếu có; để truy vết run dùng dữ liệu nào.
-    dvc_file = Path(f"{data_dir}.dvc")
-    if dvc_file.exists():
-        tracker.log_artifact(str(dvc_file), "data")
+    # File mô tả phiên bản dữ liệu (hash DVC, tham số tập drift), để truy vết run.
+    for path in data_files(data_dir, sample["processed_dir"]):
+        tracker.log_artifact(str(path), "data")
 
     model = build_model(args.model).to(device)
 

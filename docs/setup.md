@@ -488,17 +488,21 @@ Liệt kê các flow run gần nhất kèm trạng thái (dùng cho tiêu chí "
 
 ## 13. Flow huấn luyện `ecg-train-pipeline` (Prefect)
 
-`flows/train_pipeline.py` chạy năm task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
+`flows/train_pipeline.py` chạy các task theo thứ tự. Task nào lỗi thì flow dừng ở trạng thái `Failed`:
 
-1. `prepare_data` (chỉ khi `processed=true`, mặc định): chạy `dvc pull` (mục 7), rồi `dvc status preprocess`. Stage `preprocess` đã cũ (đổi `params.yaml`, code tiền xử lý hoặc dữ liệu thô) thì chạy `dvc repro preprocess` (mục 20). `dvc pull` lỗi (ví dụ remote chưa có bản processed mới) thì flow ghi cảnh báo và để `dvc status` quyết định. Sau khi tạo lại dữ liệu, flow nhắc chạy `dvc push`; flow không tự push.
+1. `prepare_data` (chỉ khi `processed=true` và `processed_dir=data/processed`, mặc định): chạy `dvc pull` (mục 7), rồi `dvc status preprocess`. Stage `preprocess` đã cũ (đổi `params.yaml`, code tiền xử lý hoặc dữ liệu thô) thì chạy `dvc repro preprocess` (mục 20). `dvc pull` lỗi (ví dụ remote chưa có bản processed mới) thì flow ghi cảnh báo và để `dvc status` quyết định. Sau khi tạo lại dữ liệu, flow nhắc chạy `dvc push`; flow không tự push.
+   Với `processed_dir` khác (ví dụ tập huấn luyện lại ở mục 25), flow chạy `check_processed_dir` thay cho bước này: chỉ kiểm thư mục có đủ `fold_1.npz` tới `fold_10.npz`, không dùng DVC.
 2. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Nhãn và `strat_fold` luôn đọc từ đây, kể cả khi dùng dữ liệu processed.
 3. `train`: chạy `python -m ecg.models.train`, thêm `--processed-dir data/processed` khi `processed=true`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
-4. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), cùng `--processed-dir` với `train`, ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó.
+4. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), cùng `--processed-dir` với `train`, ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó. Với `processed_dir` khác `data/processed`, tên kết quả là `evaluation/val-<tên thư mục>.json`. Task này cũng chọn ngưỡng D7 trên fold 9 (`--save-thresholds`), ghi `artifacts/<tên run>/thresholds.json` và bản sao `evaluation/thresholds-<tên kết quả>` trong run.
 5. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
+6. `register` (chỉ khi `register_alias` khác `null`): chạy `scripts/register_model.py` với file ngưỡng vừa chọn và gắn alias (mục 17). Chỉ nhận khi `sample_n=null`.
 
 Flow không đánh giá fold 10. Metric test do `train.py` tự tính như trước.
 
-Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`, `processed=true`, `processed_dir=data/processed`. `processed=false` bỏ bước DVC và đọc WFDB thô, tiền xử lý từng bản ghi khi đọc như trước. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu.
+Tham số và giá trị mặc định: `model=cnn1d`, `epochs=1`, `batch_size=16`, `learning_rate=0.001`, `seed=42`, `sample_n=200`, `data_dir=data/raw/ptb-xl`, `processed=true`, `processed_dir=data/processed`, `register_alias=null`. `processed=false` bỏ bước DVC và đọc WFDB thô, tiền xử lý từng bản ghi khi đọc như trước. `sample_n` là số bản ghi lấy ngẫu nhiên (theo `seed`) trong mỗi tập train, val và test. `sample_n=null` dùng toàn bộ các fold. Tên run có dạng `<model>-<epochs>ep` khi dùng toàn bộ dữ liệu, và `<model>-<epochs>ep-s<sample_n>` khi chạy tập mẫu; `processed_dir` khác `data/processed` thêm tên thư mục vào cuối (ví dụ `cnn1d-5ep-train-gaussian-snr0`).
+
+Run train ghi thêm tag `git_commit`, `git_dirty` (code đã dùng) và artifact `data/` gồm file mô tả phiên bản dữ liệu: `data/raw/ptb-xl.dvc`, `dvc.lock` (khi dùng `data/processed`) hoặc `drift_set.json` (khi dùng tập do `make_drift_set` tạo).
 
 Cần có: MLflow server, Prefect server và worker của pool `ecg-local` đang chạy (mục 12.3).
 
@@ -731,7 +735,10 @@ Service trên máy triển khai nạp alias `production` (mục 19); service ch�
 `staging` (mục 18). Chỉ chuyển `production` sau khi version đó đã chạy thử với `staging`.
 Service chỉ nạp model lúc khởi động: chuyển alias xong thì chạy lại `api` (mục 19, bước 3).
 
-Mỗi lần train lại: chọn lại ngưỡng trên fold 9 cho run mới, rồi đăng ký run mới. Version cũ vẫn
+Mỗi lần train lại: chọn lại ngưỡng trên fold 9 cho run mới, rồi đăng ký run mới. Chọn ngưỡng bằng
+`python -m ecg.train.evaluate --run-id <run_id> --save-thresholds <file ngưỡng>` (chỉ với fold 9),
+hoặc để flow làm cả hai bước (mục 13, `register_alias`). Chạy lại script với run đã có version chỉ
+chuyển alias và ghi lại `serving/thresholds.json`, nên luôn truyền file ngưỡng của chính run đó. Version cũ vẫn
 nằm trong Registry, chuyển alias về version cũ là quay lại được.
 
 ## 18. Service dự đoán (BentoML)
@@ -1010,3 +1017,32 @@ Evidently không gửi telemetry.
        PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> --split test --allow-test \
            --thresholds thresholds.json --processed-dir data/drift/gaussian-snr0 \
            --artifact-name test-gaussian-snr0.json
+
+## 25. Huấn luyện lại khi có drift
+
+Khi báo cáo drift (mục 24) cho thấy model bị ảnh hưởng (có drift chung và các cột xác suất của
+model drift), huấn luyện lại trên dữ liệu có cùng loại nhiễu, đăng ký version mới và triển khai
+lại thủ công. Không tự động retrain.
+
+1. Tạo tập huấn luyện: fold 1–9 có nhiễu như kịch bản đã phát hiện, seed khác tập đánh giá
+   (tập fold 10 dùng seed 42). Fold 10 lấy từ tập đánh giá để metric test của run mới so được
+   với model cũ:
+
+       PYTHONPATH=src python -m ecg.monitoring.make_drift_set --scenario gaussian \
+           --snr-db 0 --fraction 0.5 --seed 43 --folds 1 2 3 4 5 6 7 8 9 \
+           --wfdb-samples 0 --output-dir data/drift/train-gaussian-snr0
+       cp data/drift/gaussian-snr0/fold_10.npz data/drift/train-gaussian-snr0/
+
+2. Chạy flow (mục 13) trên toàn bộ dữ liệu với cấu hình của model đang chạy, đăng ký vào
+   `staging`:
+
+       prefect deployment run 'ecg-train-pipeline/sample' \
+           -p sample_n=null -p epochs=5 -p batch_size=16 -p learning_rate=0.0085974 \
+           -p processed_dir=data/drift/train-gaussian-snr0 -p register_alias=staging --watch
+
+3. So version mới với version đang chạy trên fold 9 sạch và fold 9 nhiễu (cùng tập đã dùng khi
+   chọn SNR), bằng `evaluate.py` với ngưỡng của từng run. Chỉ chuyển `production` khi version
+   mới tốt hơn trên fold 9 nhiễu và không kém quá 0,01 AUC macro trên fold 9 sạch.
+4. Chuyển `production` (mục 17), chạy lại `api` trên máy triển khai, kiểm bằng
+   `scripts/e2e_check.sh` (mục 22). Quay lại: chuyển `production` về version cũ với file ngưỡng
+   của run cũ, rồi chạy lại `api`.
