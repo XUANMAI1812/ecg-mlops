@@ -5,11 +5,11 @@ import pytest
 
 from ecg.data.labels import SUPERCLASSES
 from ecg.train.evaluate import (
-    _load_thresholds,
-    _validate_thresholds,
     evaluate_predictions,
+    load_thresholds,
     parse_args,
     select_thresholds,
+    validate_thresholds,
     write_thresholds,
 )
 
@@ -133,24 +133,24 @@ def test_evaluate_predictions_uses_per_class_thresholds():
     assert result["confusion_matrix"]["MI"]["fp"] == 1
 
 
-def test_validate_thresholds_rejects_missing_class():
+def testvalidate_thresholds_rejects_missing_class():
     thresholds = {name: 0.5 for name in SUPERCLASSES}
     thresholds.pop(SUPERCLASSES[0])
 
     with pytest.raises(ValueError, match="Thiếu"):
-        _validate_thresholds(thresholds)
+        validate_thresholds(thresholds)
 
 
 @pytest.mark.parametrize("invalid_value", [-0.1, 1.1, float("nan"), "0.5"])
-def test_validate_thresholds_rejects_invalid_values(invalid_value):
+def testvalidate_thresholds_rejects_invalid_values(invalid_value):
     thresholds = {name: 0.5 for name in SUPERCLASSES}
     thresholds[SUPERCLASSES[0]] = invalid_value
 
     with pytest.raises((TypeError, ValueError)):
-        _validate_thresholds(thresholds)
+        validate_thresholds(thresholds)
 
 
-def test_load_thresholds_reads_json(tmp_path):
+def testload_thresholds_reads_json(tmp_path):
     expected = {name: 0.5 for name in SUPERCLASSES}
     path = tmp_path / "thresholds.json"
     path.write_text(
@@ -158,10 +158,10 @@ def test_load_thresholds_reads_json(tmp_path):
         encoding="utf-8",
     )
 
-    assert _load_thresholds(path) == expected
+    assert load_thresholds(path) == expected
 
 
-def test_load_thresholds_checks_run_id(tmp_path):
+def testload_thresholds_checks_run_id(tmp_path):
     thresholds = {name: 0.5 for name in SUPERCLASSES}
     path = tmp_path / "thresholds.json"
     path.write_text(
@@ -169,9 +169,9 @@ def test_load_thresholds_checks_run_id(tmp_path):
         encoding="utf-8",
     )
 
-    assert _load_thresholds(path, "abc") == thresholds
+    assert load_thresholds(path, "abc") == thresholds
     with pytest.raises(ValueError, match="run_id"):
-        _load_thresholds(path, "xyz")
+        load_thresholds(path, "xyz")
 
 
 def test_parse_args_accepts_thresholds_file():
@@ -227,7 +227,7 @@ def test_save_thresholds_only_on_validation():
         )
 
 
-def test_write_thresholds_is_readable_by_load_thresholds(tmp_path):
+def test_write_thresholds_is_readable_byload_thresholds(tmp_path):
     thresholds = {name: 0.3 + 0.1 * i for i, name in enumerate(SUPERCLASSES)}
     path = write_thresholds(
         tmp_path / "run" / "thresholds.json", "abc", thresholds, "data/drift/x"
@@ -237,7 +237,7 @@ def test_write_thresholds_is_readable_by_load_thresholds(tmp_path):
     assert content["run_id"] == "abc"
     assert content["folds"] == [9]
     assert content["processed_dir"] == "data/drift/x"
-    assert _load_thresholds(path, "abc") == thresholds
+    assert load_thresholds(path, "abc") == thresholds
 
 
 def test_write_thresholds_rejects_missing_class(tmp_path):

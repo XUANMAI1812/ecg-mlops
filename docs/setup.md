@@ -306,7 +306,7 @@ Chạy train ở chế độ nền (đóng cửa sổ SSH không làm dừng):
 
     export MLFLOW_DISABLE_TELEMETRY=true
     mkdir -p artifacts
-    nohup env PYTHONPATH=src PYTHONUNBUFFERED=1 python -m ecg.models.train --epochs 2 --batch-size 16 --run-name baseline-2ep > artifacts/train-2ep.log 2>&1 &
+    nohup env PYTHONPATH=src PYTHONUNBUFFERED=1 python -m ecg.train.train --epochs 2 --batch-size 16 --run-name baseline-2ep > artifacts/train-2ep.log 2>&1 &
 
 Theo dõi bằng `tail -3 artifacts/train-2ep.log`. Mỗi epoch in một dòng `Epoch k/2 | train_loss=... | val_loss=... | val_macro_f1=...`; khi xong in `MLflow run: <run_id>`. Trên `ecg-vm` (4 CPU, không GPU), 2 epoch với batch 16 mất khoảng 14 phút.
 
@@ -493,7 +493,7 @@ Liệt kê các flow run gần nhất kèm trạng thái (dùng cho tiêu chí "
 1. `prepare_data` (chỉ khi `processed=true` và `processed_dir=data/processed`, mặc định): chạy `dvc pull` (mục 7), rồi `dvc status preprocess`. Stage `preprocess` đã cũ (đổi `params.yaml`, code tiền xử lý hoặc dữ liệu thô) thì chạy `dvc repro preprocess` (mục 20). `dvc pull` lỗi (ví dụ remote chưa có bản processed mới) thì flow ghi cảnh báo và để `dvc status` quyết định. Sau khi tạo lại dữ liệu, flow nhắc chạy `dvc push`; flow không tự push.
    Với `processed_dir` khác (ví dụ tập huấn luyện lại ở mục 25), flow chạy `check_processed_dir` thay cho bước này: chỉ kiểm thư mục có đủ `fold_1.npz` tới `fold_10.npz`, không dùng DVC.
 2. `check_data`: kiểm tra `ptbxl_database.csv` (21799 bản ghi) và thư mục `records100/` đã có (mục 7). Nhãn và `strat_fold` luôn đọc từ đây, kể cả khi dùng dữ liệu processed.
-3. `train`: chạy `python -m ecg.models.train`, thêm `--processed-dir data/processed` khi `processed=true`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
+3. `train`: chạy `python -m ecg.train.train`, thêm `--processed-dir data/processed` khi `processed=true`, lưu checkpoint vào `artifacts/<tên run>/` và log run lên MLflow.
 4. `evaluate`: chạy `python -m ecg.train.evaluate` trên fold 9 (validation), cùng `--processed-dir` với `train`, ghi `evaluation/val.json` (AUC, F1, confusion matrix từng lớp ở ngưỡng 0,5) vào chính run đó. Với `processed_dir` khác `data/processed`, tên kết quả là `evaluation/val-<tên thư mục>.json`. Task này cũng chọn ngưỡng D7 trên fold 9 (`--save-thresholds`), ghi `artifacts/<tên run>/thresholds.json` và bản sao `evaluation/thresholds-<tên kết quả>` trong run.
 5. `check_run`: chạy `scripts/check_mlflow_run.py` để kiểm tra run.
 6. `register` (chỉ khi `register_alias` khác `null`): chạy `scripts/register_model.py` với file ngưỡng vừa chọn và gắn alias (mục 17). Chỉ nhận khi `sample_n=null`.
@@ -545,7 +545,7 @@ Trên MLflow, run có tên như trên. Mục Artifacts của run có `evaluation
 
 ```bash
 export MLFLOW_DISABLE_TELEMETRY=true
-PYTHONPATH=src python -m ecg.models.train --model cnn1d --epochs 1 --batch-size 16 --sample-n 200
+PYTHONPATH=src python -m ecg.train.train --model cnn1d --epochs 1 --batch-size 16 --sample-n 200
 PYTHONPATH=src python -m ecg.train.evaluate --run-id <run_id> --batch-size 16 --sample-n 200
 ```
 
@@ -589,7 +589,7 @@ Lệnh tạo một run `<study>-summary` trong `ecg-tuning` (tag `role=summary`)
 
 ### 14.3 Sau khi có tham số tốt nhất
 
-Chạy lại cấu hình tốt nhất bằng `ecg.models.train` (mục 9.1) trong experiment `ecg-superdiagnostic`, cùng 5 epoch và seed của study, rồi đánh giá bằng `ecg.train.evaluate` trên fold 9. Fold 10 chỉ dùng cho đánh giá cuối.
+Chạy lại cấu hình tốt nhất bằng `ecg.train.train` (mục 9.1) trong experiment `ecg-superdiagnostic`, cùng 5 epoch và seed của study, rồi đánh giá bằng `ecg.train.evaluate` trên fold 9. Fold 10 chỉ dùng cho đánh giá cuối.
 
 ## 15. Docker: image huấn luyện và image serving
 
@@ -597,7 +597,7 @@ Hai image build từ gốc repo. `.dockerignore` chỉ cho `requirements/`, `src
 
 | Image | Dockerfile | Dùng để |
 |---|---|---|
-| `ecg-train:dev` | `docker/Dockerfile.train` | Chạy `ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate` trên CPU |
+| `ecg-train:dev` | `docker/Dockerfile.train` | Chạy `ecg.train.train`, `ecg.train.tune`, `ecg.train.evaluate` trên CPU |
 | `ecg-serve:dev` | `docker/Dockerfile.serve` | Chạy service dự đoán BentoML (mục 18), cổng 8000 |
 
 Cả hai dùng `python:3.12.16-slim-bookworm`, cập nhật gói Debian lên bản vá mới nhất (`apt-get upgrade`), cài torch bản CPU từ `https://download.pytorch.org/whl/cpu`, và chạy bằng user không phải root. Image serving chỉ cài `requirements/serve.txt` (thư viện service cần lúc chạy); image huấn luyện cài `requirements/dev.txt` (gồm `serve.txt` cộng công cụ phát triển, huấn luyện). Thư viện mới cho service thêm vào `serve.txt`.
@@ -624,11 +624,11 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
   -v "$PWD/data:/app/data:ro" \
   -v "$PWD/artifacts:/app/artifacts" \
   -v "$PWD/optuna_data:/app/optuna_data" \
-  ecg-train:dev ecg.models.train --model cnn1d --epochs 1 --batch-size 16 \
+  ecg-train:dev ecg.train.train --model cnn1d --epochs 1 --batch-size 16 \
   --sample-n 200 --run-name cnn1d-1ep-s200-docker --output-dir artifacts/cnn1d-1ep-s200-docker
 ```
 
-Tham số đầu tiên sau tên image là module cần chạy (`ecg.models.train`, `ecg.train.tune`, `ecg.train.evaluate`); phần sau giống hệt khi chạy trên máy. Chạy test trong container: thay module bằng `pytest -q -p no:cacheprovider tests` và mount thêm `-v "$PWD/tests:/app/tests:ro"`.
+Tham số đầu tiên sau tên image là module cần chạy (`ecg.train.train`, `ecg.train.tune`, `ecg.train.evaluate`); phần sau giống hệt khi chạy trên máy. Chạy test trong container: thay module bằng `pytest -q -p no:cacheprovider tests` và mount thêm `-v "$PWD/tests:/app/tests:ro"`.
 
 ### 15.3 Chạy service dự đoán
 
@@ -869,7 +869,7 @@ Dùng khi train, tinh chỉnh, đánh giá: thêm `--processed-dir data/processe
 WFDB thô như trước.
 Flow `ecg-train-pipeline` tự làm việc này (mục 13).
 
-    PYTHONPATH=src python -m ecg.models.train --model cnn1d --processed-dir data/processed
+    PYTHONPATH=src python -m ecg.train.train --model cnn1d --processed-dir data/processed
 
 ## 21. Triển khai tự động (ECR, SSM Run Command)
 

@@ -2,6 +2,7 @@
 
 from torch import nn
 
+from ecg.data.labels import SUPERCLASSES
 from ecg.models.cnn1d import ECG1DCNN
 from ecg.models.resnet1d import ECGResNet1D
 
@@ -10,7 +11,7 @@ SUPPORTED_MODELS = ("cnn1d", "resnet1d")
 
 def build_model(
     model_name: str,
-    num_classes: int = 5,
+    num_classes: int = len(SUPERCLASSES),
 ) -> nn.Module:
     """Build an ECG model by its registered name."""
     name = model_name.lower().strip()

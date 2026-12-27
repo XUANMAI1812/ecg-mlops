@@ -26,15 +26,17 @@ from pathlib import Path
 import mlflow
 from mlflow.entities.model_registry import ModelVersion
 
-from ecg.models.train import DEFAULT_TRACKING_URI
-from ecg.train.evaluate import _load_thresholds
-from ecg.train.tracking import check_tracking_server
+from ecg.train.evaluate import load_thresholds
+from ecg.train.tracking import (
+    DEFAULT_MODEL_NAME,
+    DEFAULT_TRACKING_URI,
+    THRESHOLDS_TAG,
+    check_tracking_server,
+)
 
-DEFAULT_MODEL_NAME = "ecg_classifier"
 ALIASES = ("staging", "production")
 THRESHOLDS_ARTIFACT_DIR = "serving"
 THRESHOLDS_ARTIFACT = f"{THRESHOLDS_ARTIFACT_DIR}/thresholds.json"
-THRESHOLDS_TAG = "thresholds_artifact"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -100,7 +102,7 @@ def register(
     if alias not in ALIASES:
         raise ValueError(f"alias phải là một trong {ALIASES}, nhận {alias!r}")
 
-    thresholds = _load_thresholds(thresholds_path, run_id)
+    thresholds = load_thresholds(thresholds_path, run_id)
     model_id = find_logged_model_id(client, run_id)
     log_thresholds(client, run_id, model_id, thresholds)
 

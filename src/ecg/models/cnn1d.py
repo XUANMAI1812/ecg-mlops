@@ -3,8 +3,10 @@
 import torch
 from torch import nn
 
-NUM_LEADS = 12
-NUM_CLASSES = 5
+from ecg.data.labels import SUPERCLASSES
+from ecg.data.load import N_LEADS
+
+NUM_CLASSES = len(SUPERCLASSES)
 
 
 class ECG1DCNN(nn.Module):
@@ -14,7 +16,7 @@ class ECG1DCNN(nn.Module):
         super().__init__()
 
         self.features = nn.Sequential(
-            nn.Conv1d(NUM_LEADS, 32, kernel_size=7, padding=3),
+            nn.Conv1d(N_LEADS, 32, kernel_size=7, padding=3),
             nn.BatchNorm1d(32),
             nn.ReLU(inplace=True),
             nn.MaxPool1d(kernel_size=2),
@@ -42,7 +44,7 @@ class ECG1DCNN(nn.Module):
                 f"got {tuple(x.shape)}"
             )
 
-        if x.shape[1] != NUM_LEADS:
-            raise ValueError(f"Expected {NUM_LEADS} ECG leads, got {x.shape[1]}")
+        if x.shape[1] != N_LEADS:
+            raise ValueError(f"Expected {N_LEADS} ECG leads, got {x.shape[1]}")
 
         return self.classifier(self.features(x))

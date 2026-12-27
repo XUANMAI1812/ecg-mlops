@@ -22,6 +22,12 @@ import mlflow.pytorch
 import numpy as np
 from torch import nn
 
+# Hằng số MLflow dùng chung cho train, đánh giá, đăng ký model và serving.
+DEFAULT_TRACKING_URI = "http://127.0.0.1:5000"
+DEFAULT_MODEL_NAME = "ecg_classifier"
+# Tag gắn cho mỗi version trong Registry: đường dẫn file ngưỡng trong run gốc.
+THRESHOLDS_TAG = "thresholds_artifact"
+
 
 def check_tracking_server(uri: str) -> None:
     """Báo lỗi rõ ràng nếu MLflow server (http) chưa chạy, thay vì treo khi retry."""

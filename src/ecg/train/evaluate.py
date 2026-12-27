@@ -47,7 +47,8 @@ from torch.utils.data import DataLoader
 
 from ecg.data.dataset import ECGDataset
 from ecg.data.labels import SUPERCLASSES
-from ecg.models.train import DEFAULT_TRACKING_URI, calculate_metrics
+from ecg.train.tracking import DEFAULT_TRACKING_URI
+from ecg.train.train import calculate_metrics
 
 SPLIT_FOLDS = {"val": (9,), "test": (10,)}
 DEFAULT_PROCESSED_DIR = Path("data/processed")
@@ -127,7 +128,7 @@ def select_thresholds(
     return selected
 
 
-def _validate_thresholds(thresholds: dict[str, float]) -> dict[str, float]:
+def validate_thresholds(thresholds: dict[str, float]) -> dict[str, float]:
     """Kiểm tra file ngưỡng có đủ lớp và giá trị hợp lệ."""
     if not isinstance(thresholds, dict):
         raise TypeError("thresholds phải là một JSON object.")
@@ -161,7 +162,7 @@ def _validate_thresholds(thresholds: dict[str, float]) -> dict[str, float]:
     return validated
 
 
-def _load_thresholds(path: str | Path, run_id: str | None = None) -> dict[str, float]:
+def load_thresholds(path: str | Path, run_id: str | None = None) -> dict[str, float]:
     """Đọc ngưỡng D7 từ file JSON.
 
     Nếu truyền run_id, trường run_id trong file phải trùng để tránh dùng nhầm
@@ -180,7 +181,7 @@ def _load_thresholds(path: str | Path, run_id: str | None = None) -> dict[str, f
             f"run_id trong file ngưỡng ({content.get('run_id')}) khác --run-id ({run_id})."
         )
 
-    return _validate_thresholds(content["thresholds"])
+    return validate_thresholds(content["thresholds"])
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -291,7 +292,7 @@ def evaluate_predictions(
         thresholds = {name: THRESHOLD for name in SUPERCLASSES}
         use_default = True
     else:
-        thresholds = _validate_thresholds(thresholds)
+        thresholds = validate_thresholds(thresholds)
         use_default = False
 
     threshold_values = np.array(
@@ -353,7 +354,7 @@ def write_thresholds(
     thresholds: dict[str, float],
     processed_dir: str | None,
 ) -> Path:
-    """Ghi file ngưỡng D7 theo định dạng _load_thresholds đọc được."""
+    """Ghi file ngưỡng D7 theo định dạng load_thresholds đọc được."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     content = {
@@ -361,7 +362,7 @@ def write_thresholds(
         "split": "val",
         "folds": list(SPLIT_FOLDS["val"]),
         "processed_dir": processed_dir,
-        "thresholds": _validate_thresholds(thresholds),
+        "thresholds": validate_thresholds(thresholds),
     }
     path.write_text(json.dumps(content, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
@@ -387,7 +388,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
 
     thresholds = (
-        _load_thresholds(args.thresholds, args.run_id)
+        load_thresholds(args.thresholds, args.run_id)
         if args.thresholds is not None
         else None
     )

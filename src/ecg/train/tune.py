@@ -35,8 +35,8 @@ from torch.utils.data import Dataset
 
 from ecg.data.dataset import ECGDataset
 from ecg.models.model_factory import SUPPORTED_MODELS
-from ecg.models.train import DEFAULT_TRACKING_URI, train
-from ecg.train.tracking import RunTracker
+from ecg.train.tracking import DEFAULT_TRACKING_URI, RunTracker
+from ecg.train.train import train
 
 DEFAULT_EXPERIMENT = "ecg-tuning"
 DEFAULT_STORAGE_DIR = "optuna_data"

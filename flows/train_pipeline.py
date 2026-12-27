@@ -199,7 +199,7 @@ def train(
 ) -> str:
     args = [
         "-m",
-        "ecg.models.train",
+        "ecg.train.train",
         "--model",
         model,
         "--epochs",

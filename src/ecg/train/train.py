@@ -16,15 +16,14 @@ from sklearn.metrics import roc_auc_score
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
-from ecg.data.dataset import ECGDataset
+from ecg.data.dataset import N_LEADS, N_SAMPLES, TARGET_RATE, ECGDataset
 from ecg.data.labels import SUPERCLASSES
 from ecg.models.model_factory import SUPPORTED_MODELS, build_model
-from ecg.train.tracking import RunTracker
+from ecg.train.tracking import DEFAULT_TRACKING_URI, RunTracker
 
-DEFAULT_TRACKING_URI = "http://127.0.0.1:5000"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DRIFT_SET_FILE = "drift_set.json"  # tham số tạo tập của ecg.monitoring.make_drift_set
-INPUT_SHAPE = (12, 1000)  # 12 chuyển đạo, 10 giây ở 100 Hz; không gồm batch
+INPUT_SHAPE = (N_LEADS, N_SAMPLES)  # một bản ghi, không gồm chiều batch
 
 
 def set_seed(seed: int) -> None:
@@ -403,7 +402,7 @@ def train(
                     "epoch": epoch,
                     "val_loss": val_loss,
                     "superclasses": list(SUPERCLASSES),
-                    "sampling_rate": 100,
+                    "sampling_rate": TARGET_RATE,
                     "seed": args.seed,
                     "val_auc_macro": val_metrics["macro_auc"],
                     "val_auc_micro": val_metrics["micro_auc"],

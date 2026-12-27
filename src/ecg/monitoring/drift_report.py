@@ -35,10 +35,10 @@ from evidently.metrics import DriftedColumnsCount, ValueDrift
 
 from ecg.data.labels import SUPERCLASSES
 from ecg.monitoring.features import FEATURE_COLUMNS
+from ecg.train.tracking import DEFAULT_TRACKING_URI
 
 PROB_COLUMNS = tuple(f"prob_{name}" for name in SUPERCLASSES)
 MODEL_COLUMNS = (*PROB_COLUMNS, "n_positive")
-DEFAULT_TRACKING_URI = "http://127.0.0.1:5000"
 
 
 def load_features(drift_dir: Path, fold: int) -> pd.DataFrame:
