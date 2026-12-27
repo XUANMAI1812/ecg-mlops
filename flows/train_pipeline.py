@@ -10,7 +10,7 @@ register_alias="staging": đăng ký model của run kèm ngưỡng vừa chọn
 Mỗi bước gọi module của dự án bằng tiến trình con (PYTHONPATH=src), nên flow không
 import code huấn luyện và không cần sửa train.py.
 
-Deploy và chạy qua worker của pool ecg-local: xem docs/setup.md mục 13.
+Deploy và chạy qua worker của pool ecg-local: xem docs/training.md mục 3.
 """
 
 from __future__ import annotations
@@ -159,7 +159,7 @@ def check_data(data_dir: str) -> int:
     database = path / "ptbxl_database.csv"
     if not database.is_file():
         raise FileNotFoundError(
-            f"Không thấy {database}; chạy dvc pull (docs/setup.md mục 7)"
+            f"Không thấy {database}; chạy dvc pull hoặc tải từ PhysioNet (docs/setup.md mục 7)"
         )
     if not (path / "records100").is_dir():
         raise FileNotFoundError(f"Không thấy {path / 'records100'}")

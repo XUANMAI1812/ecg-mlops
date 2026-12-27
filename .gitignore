@@ -12,7 +12,9 @@ __pycache__/
 mlruns/
 outputs/
 *.log
-reports/
+# Báo cáo sinh ra khi chạy (EDA, drift); riêng baseline đầu tiên giữ trong git.
+reports/*
+!reports/s3-baseline/
 mlflow_data/
 optuna_data/
 
