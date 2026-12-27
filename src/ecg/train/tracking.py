@@ -38,7 +38,7 @@ def check_tracking_server(uri: str) -> None:
     except Exception as exc:
         raise SystemExit(
             f"Không kết nối được MLflow tại {uri} ({exc}). "
-            "Hãy chạy MLflow server trước (xem docs/setup.md)."
+            "Hãy chạy MLflow server trước (xem docs/training.md mục 1)."
         ) from exc
 
 

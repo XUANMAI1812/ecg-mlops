@@ -3,7 +3,7 @@
 # ở ./mlflow_data cạnh file. Hai service chỉ nghe 127.0.0.1, truy cập qua SSH tunnel.
 # Image api (ecg-serve) build từ docker/Dockerfile.serve; trên máy triển khai kéo từ ECR
 # (ECG_SERVE_REPO, ECG_SERVE_TAG trong .env, do scripts/deploy_ec2.sh ghi).
-# Hướng dẫn: docs/setup.md, mục "Triển khai trên EC2" và "Triển khai tự động".
+# Hướng dẫn: docs/deployment.md mục 4 (Triển khai trên EC2) và mục 5 (Triển khai tự động).
 name: ecg-mlops
 services:
   mlflow:

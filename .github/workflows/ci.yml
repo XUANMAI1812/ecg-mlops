@@ -7,7 +7,7 @@
 # - deploy (chỉ push lên main, sau khi 2 job trên xanh): chạy scripts/deploy_ec2.sh trên
 #   EC2 qua SSM Run Command; máy tắt thì bỏ qua. Deploy xong (hoặc máy tắt) thì gắn tag
 #   main cho image. Quyền AWS lấy bằng OIDC (role chỉ dùng được từ nhánh main).
-# Mô tả chi tiết: docs/setup.md mục 16 và 21.
+# Mô tả chi tiết: docs/deployment.md mục 3 và 5.
 name: CI
 
 on:
@@ -172,7 +172,7 @@ jobs:
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
           /tmp/trivy --version
 
-      # Báo cáo lỗ hổng CRITICAL và HIGH; bước chặn ở cuối job (docs/setup.md mục 16).
+      # Báo cáo lỗ hổng CRITICAL và HIGH; bước chặn ở cuối job (docs/deployment.md mục 3).
       # Mục trong .trivyignore không tính (bảng in danh sách đó ở trang Summary).
       - name: Quét lỗ hổng image (Trivy, chỉ báo cáo)
         if: steps.changes.outputs.build == 'true'
