@@ -15,7 +15,7 @@ còn pruner nhận val_auc_macro của từng epoch; hai giá trị có thể kh
 Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
     PYTHONPATH=src python -m ecg.train.tune run --model cnn1d --n-trials 20
     PYTHONPATH=src python -m ecg.train.tune summarize \\
-        --storage-file optuna_data/cnn1d-aucmacro-v1.db --source may-klinh
+        --storage-file optuna_data/cnn1d-aucmacro-v1.db --source may-ca-nhan
 """
 
 from __future__ import annotations
@@ -135,6 +135,7 @@ def ensure_study_config(study: optuna.Study, config: dict[str, Any]) -> None:
 def create_study(
     storage_file: Path, study_name: str, seed: int, n_startup: int, n_warmup: int
 ) -> optuna.Study:
+    """Tạo hoặc mở lại study trong file SQLite (TPESampler theo seed, MedianPruner)."""
     storage_file.parent.mkdir(parents=True, exist_ok=True)
     return optuna.create_study(
         study_name=study_name,
@@ -151,6 +152,8 @@ def create_study(
 def make_objective(
     args: argparse.Namespace, datasets: tuple[Dataset, Dataset]
 ) -> Callable[[optuna.Trial], float]:
+    """Hàm mục tiêu cho Optuna: mỗi trial train một lần, trả về best_val_auc_macro."""
+
     def objective(trial: optuna.Trial) -> float:
         learning_rate = trial.suggest_float(
             "learning_rate", args.lr_min, args.lr_max, log=True
@@ -208,6 +211,7 @@ def make_objective(
 
 
 def count_states(study: optuna.Study) -> dict[str, int]:
+    """Số trial theo trạng thái (COMPLETE, PRUNED, FAIL...)."""
     states = [trial.state for trial in study.trials]
     return {
         "complete": states.count(TrialState.COMPLETE),
@@ -232,6 +236,7 @@ def log_study_summary(tracker: RunTracker, study: optuna.Study) -> None:
 
 
 def print_summary(study: optuna.Study) -> None:
+    """In số trial theo trạng thái và trial tốt nhất."""
     counts = count_states(study)
     print(f"Study: {study.study_name}")
     print(
@@ -248,6 +253,7 @@ def print_summary(study: optuna.Study) -> None:
 def run_study(
     args: argparse.Namespace, datasets: tuple[Dataset, Dataset] | None = None
 ) -> optuna.Study:
+    """Chạy study (lệnh run): mỗi trial là một run con trong MLflow, dưới run của study."""
     storage_file = Path(args.storage_dir) / f"{args.study_name}.db"
     study = create_study(
         storage_file,
@@ -293,6 +299,7 @@ def run_study(
 
 
 def summarize(args: argparse.Namespace) -> None:
+    """Đọc file study đã chạy ở máy khác (lệnh summarize) và ghi tóm tắt lên MLflow."""
     storage_file = Path(args.storage_file)
     if not storage_file.is_file():
         raise SystemExit(f"Không thấy file study {storage_file}")
@@ -378,7 +385,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--study-name", default=None, help="Mặc định là tên file không có đuôi."
     )
     summary.add_argument(
-        "--source", default="imported", help="Nơi đã chạy study, ví dụ may-klinh."
+        "--source", default="imported", help="Nơi đã chạy study, ví dụ may-ca-nhan."
     )
 
     args = parser.parse_args(argv)

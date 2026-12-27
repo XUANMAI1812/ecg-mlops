@@ -1,4 +1,8 @@
-"""Preprocessing pipeline for PTB-XL ECG signals."""
+"""Tiền xử lý tín hiệu ECG: lọc thông dải, đổi tần số lấy mẫu, chuẩn hoá z-score.
+
+Train, tạo dữ liệu DVC và serving cùng gọi preprocess_ecg để tín hiệu được xử lý
+giống hệt nhau.
+"""
 
 from __future__ import annotations
 
@@ -15,9 +19,10 @@ def filter_ecg(
     highcut: float = 40.0,
     order: int = 4,
 ) -> np.ndarray:
-    """Reduce baseline wander and high-frequency noise.
+    """Lọc thông dải Butterworth, lọc hai chiều nên không lệch pha.
 
-    Input and output shape: (samples, leads).
+    Bỏ trôi đường nền (dưới lowcut) và nhiễu tần số cao, gồm cả nhiễu điện lưới
+    50/60 Hz (trên highcut). Shape vào và ra: (số mẫu, số đạo trình).
     """
     signal = _validate_signal(signal, sampling_rate)
 
@@ -41,7 +46,7 @@ def resample_ecg(
     original_rate: int,
     target_rate: int = 100,
 ) -> np.ndarray:
-    """Resample ECG while preserving the number of leads."""
+    """Đổi tần số lấy mẫu, giữ nguyên số đạo trình."""
     signal = _validate_signal(signal, original_rate)
 
     if target_rate <= 0:
@@ -58,7 +63,10 @@ def resample_ecg(
 
 
 def normalize_ecg(signal: np.ndarray, eps: float = 1e-8) -> np.ndarray:
-    """Apply per-lead z-score normalization across the time axis."""
+    """Chuẩn hoá z-score riêng từng đạo trình theo trục thời gian.
+
+    Đạo trình gần như phẳng (độ lệch chuẩn < eps) chỉ bị trừ trung bình.
+    """
     signal = _validate_signal(signal, sampling_rate=None)
 
     if eps <= 0:
@@ -79,7 +87,7 @@ def preprocess_ecg(
     highcut: float = 40.0,
     order: int = 4,
 ) -> np.ndarray:
-    """Filter, resample, then normalize an ECG record."""
+    """Lọc, đổi tần số rồi chuẩn hoá một bản ghi; shape (số mẫu, số đạo trình)."""
     signal = _validate_signal(signal, original_rate)
 
     filtered = filter_ecg(
@@ -97,7 +105,7 @@ def _validate_signal(
     signal: np.ndarray,
     sampling_rate: int | None,
 ) -> np.ndarray:
-    """Validate ECG shape, numeric values, and sampling rate."""
+    """Kiểm tra shape, giá trị hữu hạn và tần số lấy mẫu; trả về mảng float64."""
     signal = np.asarray(signal, dtype=np.float64)
 
     if signal.ndim != 2 or signal.shape[0] < 2 or signal.shape[1] < 1:

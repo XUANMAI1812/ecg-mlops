@@ -1,4 +1,4 @@
-"""Tests cho tập drift (make_drift_set), đặc trưng tín hiệu và báo cáo Evidently."""
+"""Kiểm thử tập drift (make_drift_set), đặc trưng tín hiệu và báo cáo Evidently."""
 
 import json
 
@@ -11,7 +11,6 @@ from ecg.data.dataset import ECGDataset
 from ecg.data.preprocess import preprocess_ecg
 from ecg.monitoring import drift_report, make_drift_set
 from ecg.monitoring.features import FEATURE_COLUMNS, signal_features
-from ecg.train.evaluate import parse_args as evaluate_args
 
 FS = 100
 LEADS = ["I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2", "V3", "V4", "V5", "V6"]
@@ -230,23 +229,3 @@ def test_drift_report_main_writes_outputs(fake_ptbxl, tmp_path):
     assert set(summary["columns"]) == set(FEATURE_COLUMNS)
     assert (out / "report.html").stat().st_size > 0
     assert (out / "report.json").is_file()
-
-
-def test_evaluate_requires_artifact_name_for_other_processed_dir():
-    base = ["--run-id", "abc", "--split", "test", "--allow-test"]
-    drift = ["--processed-dir", "data/drift/gaussian-snr10"]
-
-    with pytest.raises(SystemExit):
-        evaluate_args(base + drift)
-    with pytest.raises(SystemExit):
-        evaluate_args(base + drift + ["--artifact-name", "test.json"])
-    with pytest.raises(SystemExit):
-        evaluate_args(base + drift + ["--artifact-name", "sub/x.json"])
-
-    args = evaluate_args(base + drift + ["--artifact-name", "test-gaussian.json"])
-    assert args.artifact_name == "test-gaussian.json"
-    assert (
-        evaluate_args(base + ["--processed-dir", "./data/processed"]).artifact_name
-        is None
-    )
-    assert evaluate_args(base).processed_dir is None

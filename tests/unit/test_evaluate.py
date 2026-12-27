@@ -243,3 +243,22 @@ def test_write_thresholds_is_readable_byload_thresholds(tmp_path):
 def test_write_thresholds_rejects_missing_class(tmp_path):
     with pytest.raises(ValueError, match="Thiếu"):
         write_thresholds(tmp_path / "t.json", "abc", {"NORM": 0.5}, None)
+
+
+def test_evaluate_requires_artifact_name_for_other_processed_dir():
+    base = ["--run-id", "abc", "--split", "test", "--allow-test"]
+    drift = ["--processed-dir", "data/drift/gaussian-snr10"]
+
+    with pytest.raises(SystemExit):
+        parse_args(base + drift)
+    with pytest.raises(SystemExit):
+        parse_args(base + drift + ["--artifact-name", "test.json"])
+    with pytest.raises(SystemExit):
+        parse_args(base + drift + ["--artifact-name", "sub/x.json"])
+
+    args = parse_args(base + drift + ["--artifact-name", "test-gaussian.json"])
+    assert args.artifact_name == "test-gaussian.json"
+    assert (
+        parse_args(base + ["--processed-dir", "./data/processed"]).artifact_name is None
+    )
+    assert parse_args(base).processed_dir is None

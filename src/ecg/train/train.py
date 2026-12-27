@@ -1,4 +1,12 @@
-"""Train a baseline multi-label 1D-CNN on PTB-XL."""
+"""Huấn luyện model phân loại ECG đa nhãn (CNN1D hoặc ResNet1D) trên PTB-XL.
+
+Fold 1-8 để train, fold 9 để chọn epoch tốt nhất (theo val_loss), fold 10 chỉ để
+đánh giá cuối. Params, metrics theo epoch, artifact và model được ghi vào MLflow.
+
+Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
+    PYTHONPATH=src python -m ecg.train.train --model cnn1d --epochs 5
+    PYTHONPATH=src python -m ecg.train.train --processed-dir data/processed --sample-n 200
+"""
 
 from __future__ import annotations
 
@@ -27,6 +35,7 @@ INPUT_SHAPE = (N_LEADS, N_SAMPLES)  # một bản ghi, không gồm chiều batc
 
 
 def set_seed(seed: int) -> None:
+    """Cố định seed của random, numpy và torch để lần chạy sau ra cùng kết quả."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -74,7 +83,7 @@ def data_files(data_dir: Path, processed_dir: str | None) -> list[Path]:
 
 
 def calculate_metrics(targets: np.ndarray, probabilities: np.ndarray) -> dict:
-    """Calculate per-class F1 and macro/micro AUC."""
+    """F1 từng lớp ở ngưỡng 0,5 và AUC macro/micro."""
     predictions = probabilities >= 0.5
     per_class_f1 = {}
 
@@ -127,7 +136,7 @@ def calculate_metrics(targets: np.ndarray, probabilities: np.ndarray) -> dict:
 def calculate_pos_weight(
     targets: np.ndarray,
 ) -> torch.Tensor:
-    """Calculate BCE positive weights from training targets only."""
+    """pos_weight cho BCE: số mẫu âm / số mẫu dương của từng lớp, chỉ tính trên tập train."""
     targets = np.asarray(targets, dtype=np.float32)
 
     if targets.ndim != 2 or targets.shape[1] != len(SUPERCLASSES):
@@ -156,6 +165,10 @@ def run_epoch(
     optimizer: torch.optim.Optimizer | None,
     device: torch.device,
 ) -> tuple[float, np.ndarray, np.ndarray]:
+    """Chạy một lượt qua loader; có optimizer thì train, không có thì chỉ đánh giá.
+
+    Trả về (loss trung bình theo bản ghi, nhãn, xác suất sau sigmoid).
+    """
     training = optimizer is not None
     model.train(training)
 
@@ -209,7 +222,7 @@ def main() -> None:
         "--model",
         choices=SUPPORTED_MODELS,
         default="cnn1d",
-        help="Model architecture to train.",
+        help="Kiến trúc model cần train.",
     )
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -253,7 +266,8 @@ def train(
 
     Giá trị mặc định giữ đúng hành vi khi chạy bằng CLI. Khi tinh chỉnh tham số
     (ecg.train.tune):
-    - evaluate_test=False: không nạp và không đánh giá fold 10 (R7).
+    - evaluate_test=False: không nạp và không đánh giá fold 10 (fold 10 chỉ dùng để
+      đánh giá cuối, không dùng khi chọn tham số).
     - log_model=False: không log model lên MLflow.
     - epoch_callback(epoch, record): gọi sau mỗi epoch, sau khi đã log metrics và
       lưu checkpoint; ngoại lệ ném ra từ callback dừng huấn luyện và được ném tiếp.
@@ -304,12 +318,12 @@ def train(
         else None
     )
 
-    print(f"Device: {device}")
-    print(f"Train records: {len(train_ds)}")
-    print(f"Validation records: {len(val_ds)}")
-    print(f"Test records: {len(test_ds) if test_ds is not None else 'skipped'}")
+    print(f"Thiết bị: {device}")
+    print(f"Số bản ghi train: {len(train_ds)}")
+    print(f"Số bản ghi validation: {len(val_ds)}")
+    print(f"Số bản ghi test: {len(test_ds) if test_ds is not None else 'bỏ qua'}")
     print(f"Batch size: {args.batch_size}; epochs: {args.epochs}")
-    print(f"Superclass order: {SUPERCLASSES}")
+    print(f"Thứ tự superclass: {SUPERCLASSES}")
 
     train_targets = np.stack(
         [
@@ -429,7 +443,7 @@ def train(
     }
 
     if test_loader is not None:
-        # Evaluate the selected checkpoint on the test fold only after training.
+        # Chỉ đánh giá fold 10 sau khi train xong, bằng checkpoint đã chọn.
         test_loss, test_targets, test_probs = run_epoch(
             model, test_loader, criterion, None, device
         )
@@ -468,16 +482,16 @@ def train(
         tracker.log_model(model, input_shape=INPUT_SHAPE)
 
     if test_loader is not None:
-        print("\nTest results (fold 10):")
+        print("\nKết quả test (fold 10):")
         print(f"test_loss={test_loss:.4f}")
         print(f"test_macro_f1={test_metrics['macro_f1']:.4f}")
         for name, score in test_metrics["per_class_f1"].items():
             print(f"  {name}: F1={score:.4f}")
 
     print(f"\nCheckpoint: {checkpoint_path}")
-    print(f"History: {output_dir / 'history.json'}")
+    print(f"Lịch sử: {output_dir / 'history.json'}")
     if test_loader is not None:
-        print(f"Test metrics: {output_dir / 'test_metrics.json'}")
+        print(f"Metrics test: {output_dir / 'test_metrics.json'}")
     print(f"MLflow run: {tracker.run_id}")
     return summary
 

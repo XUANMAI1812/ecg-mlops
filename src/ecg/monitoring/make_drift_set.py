@@ -82,6 +82,7 @@ def add_baseline_wander(
 def apply_scenario(
     signal: np.ndarray, args: argparse.Namespace, rng: np.random.Generator
 ) -> np.ndarray:
+    """Thêm nhiễu theo kịch bản đã chọn; kịch bản none trả lại tín hiệu gốc."""
     if args.scenario == "gaussian":
         return add_gaussian_noise(signal, args.snr_db, rng)
     if args.scenario == "baseline":

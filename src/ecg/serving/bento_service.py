@@ -64,10 +64,13 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 
 async def serve_ui(request):
+    """Trả trang giao diện demo (static/index.html)."""
     return FileResponse(STATIC_DIR / "index.html")
 
 
 class Predictor(Protocol):
+    """Model nhận mảng (batch, 12, 1000) và trả logits; mlflow.pyfunc và model giả trong test đều khớp."""
+
     def predict(self, data: np.ndarray) -> Any: ...
 
 
@@ -178,6 +181,8 @@ def predict_record(
 
 @bentoml.service(name="ecg_service", traffic={"timeout": 30})
 class ECGService:
+    """Nạp model và ngưỡng từ Registry một lần khi service khởi động."""
+
     def __init__(self) -> None:
         self.loaded = load_from_registry(
             name=os.environ.get("ECG_MODEL_NAME", DEFAULT_MODEL_NAME),
@@ -187,6 +192,7 @@ class ECGService:
 
     @bentoml.api(route="/predict")
     def predict(self, dat: Path, hea: Path) -> dict[str, Any]:
+        """Dự đoán một bản ghi WFDB; bản ghi không hợp lệ trả 422."""
         start = time.perf_counter()
         try:
             signal, _ = read_record(dat, hea)

@@ -212,8 +212,8 @@ jobs:
             grep -vE '^[[:space:]]*(#|$)' .trivyignore | sed 's/^/- /'
           } | tee -a "${GITHUB_STEP_SUMMARY}"
 
-      # Chặn: lỗ hổng CRITICAL hoặc HIGH đã có bản vá làm job đỏ (W6 chốt 2026-11-22,
-      # nâng thêm HIGH theo N2 2026-12-13). Bỏ qua có chủ đích: .trivyignore, có hạn.
+      # Chặn: lỗ hổng CRITICAL hoặc HIGH đã có bản vá làm job đỏ.
+      # Bỏ qua có chủ đích: ghi trong .trivyignore, có hạn xem lại.
       - name: Chặn lỗ hổng CRITICAL, HIGH có bản vá (Trivy)
         if: steps.changes.outputs.build == 'true'
         run: |
@@ -272,7 +272,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # Máy tắt thì không bật (E7, N6): chỉ gắn tag main, lần ec2_start sau tự deploy.
+      # Máy tắt thì không bật máy (tiết kiệm chi phí): chỉ gắn tag main, lần bật máy sau tự deploy.
       - name: Kiểm tra trạng thái máy
         id: state
         run: |
