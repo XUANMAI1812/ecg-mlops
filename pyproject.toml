@@ -1,0 +1,6 @@
+# Cấu hình công cụ phát triển. Dự án không đóng gói thành thư viện, mã nguồn nằm trong src/.
+
+[tool.pytest.ini_options]
+# Cho phép chạy `pytest` từ gốc repo mà không cần đặt PYTHONPATH=src.
+pythonpath = ["src"]
+testpaths = ["tests"]

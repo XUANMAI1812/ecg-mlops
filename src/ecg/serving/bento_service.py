@@ -41,17 +41,19 @@ from starlette.applications import Starlette
 from starlette.responses import FileResponse
 from starlette.routing import Route
 
+from ecg.data.dataset import TARGET_RATE
 from ecg.data.labels import SUPERCLASSES
 from ecg.data.load import validate_signal
 from ecg.data.preprocess import preprocess_ecg
-from ecg.models.train import DEFAULT_TRACKING_URI
-from ecg.train.evaluate import _validate_thresholds
+from ecg.train.evaluate import validate_thresholds
+from ecg.train.tracking import (
+    DEFAULT_MODEL_NAME,
+    DEFAULT_TRACKING_URI,
+    THRESHOLDS_TAG,
+)
 
-SAMPLING_RATE = 100
-DEFAULT_MODEL_NAME = "ecg_classifier"
+SAMPLING_RATE = TARGET_RATE  # chỉ nhận bản ghi cùng tần số với dữ liệu train
 DEFAULT_MODEL_ALIAS = "staging"
-# Tag do scripts/register_model.py gắn cho version: đường dẫn artifact ngưỡng trong run.
-THRESHOLDS_TAG = "thresholds_artifact"
 DISCLAIMER = (
     "Kết quả chỉ phục vụ mục đích học thuật, không phải thiết bị y tế, "
     "không dùng để chẩn đoán."
@@ -108,7 +110,7 @@ def load_from_registry(
     model = mlflow.pyfunc.load_model(f"models:/{name}/{version.version}")
     return LoadedModel(
         model=model,
-        thresholds=_validate_thresholds(content["thresholds"]),
+        thresholds=validate_thresholds(content["thresholds"]),
         version=str(version.version),
     )
 

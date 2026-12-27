@@ -41,6 +41,6 @@ COPY src/ src/
 COPY scripts/ scripts/
 RUN useradd --no-create-home --shell /usr/sbin/nologin --uid 10001 app
 USER app
-# Tham số đầu tiên của docker run là module cần chạy, ví dụ ecg.models.train.
+# Tham số đầu tiên của docker run là module cần chạy, ví dụ ecg.train.train.
 ENTRYPOINT ["python", "-m"]
-CMD ["ecg.models.train", "--help"]
+CMD ["ecg.train.train", "--help"]

@@ -12,7 +12,7 @@ import torch
 from torch.utils.data import Dataset
 
 from ecg.data.labels import SUPERCLASSES
-from ecg.models.train import train
+from ecg.train.train import train
 from ecg.train.tune import InMemoryDataset, ensure_study_config, parse_args
 
 

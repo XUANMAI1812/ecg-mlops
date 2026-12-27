@@ -17,6 +17,8 @@ from torch.utils.data import Dataset
 
 from ecg.data.labels import SUPERCLASSES, add_superclass_column
 from ecg.data.load import (
+    N_LEADS,
+    RECORD_SECONDS,
     load_metadata,
     load_record,
     load_scp_statements,
@@ -24,9 +26,8 @@ from ecg.data.load import (
 )
 from ecg.data.preprocess import preprocess_ecg
 
-N_LEADS = 12
-N_SAMPLES = 1000
-TARGET_RATE = 100
+TARGET_RATE = 100  # tần số của dữ liệu đưa vào model (bản 100 Hz của PTB-XL)
+N_SAMPLES = RECORD_SECONDS * TARGET_RATE
 
 
 def processed_file(processed_dir: str | Path, fold: int) -> Path:

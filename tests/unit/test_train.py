@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from ecg.data.labels import SUPERCLASSES
-from ecg.models.train import (
+from ecg.train.train import (
     REPO_ROOT,
     calculate_metrics,
     calculate_pos_weight,

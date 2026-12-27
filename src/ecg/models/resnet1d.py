@@ -3,8 +3,10 @@
 import torch
 from torch import nn
 
-NUM_LEADS = 12
-NUM_CLASSES = 5
+from ecg.data.labels import SUPERCLASSES
+from ecg.data.load import N_LEADS
+
+NUM_CLASSES = len(SUPERCLASSES)
 
 
 class ResidualBlock1D(nn.Module):
@@ -75,7 +77,7 @@ class ECGResNet1D(nn.Module):
 
         self.stem = nn.Sequential(
             nn.Conv1d(
-                NUM_LEADS,
+                N_LEADS,
                 32,
                 kernel_size=7,
                 stride=2,
@@ -126,8 +128,8 @@ class ECGResNet1D(nn.Module):
                 f"got {tuple(x.shape)}"
             )
 
-        if x.shape[1] != NUM_LEADS:
-            raise ValueError(f"Expected {NUM_LEADS} ECG leads, got {x.shape[1]}")
+        if x.shape[1] != N_LEADS:
+            raise ValueError(f"Expected {N_LEADS} ECG leads, got {x.shape[1]}")
 
         x = self.stem(x)
         x = self.stage1(x)
