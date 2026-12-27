@@ -9,6 +9,7 @@ from ecg.train.train import (
     calculate_pos_weight,
     data_files,
     git_tags,
+    train,
 )
 
 
@@ -134,3 +135,67 @@ def test_data_files_adds_dvc_lock_for_default_processed_dir(tmp_path):
     assert files == (
         [REPO_ROOT / "dvc.lock"] if (REPO_ROOT / "dvc.lock").is_file() else []
     )
+
+
+# Các tham số dùng khi tinh chỉnh (evaluate_test, log_model, epoch_callback, datasets).
+
+
+def test_train_without_test_fold_returns_val_summary(
+    tmp_path, make_args, run_tuning_train, datasets
+):
+    summary, tracker = run_tuning_train(make_args(), datasets)
+
+    assert set(summary) == {
+        "best_epoch",
+        "best_val_loss",
+        "best_val_auc_macro",
+        "best_val_auc_micro",
+    }
+    assert not any(key.startswith("test_") for key in tracker.summary)
+    assert tracker.params["n_test"] == "skipped"
+    assert tracker.models == 0
+    assert "test_metrics.json" not in tracker.artifacts
+    assert not (tmp_path / "out" / "test_metrics.json").exists()
+
+
+def test_epoch_callback_called_after_each_epoch(make_args, run_tuning_train, datasets):
+    calls = []
+    run_tuning_train(
+        make_args(epochs=3),
+        datasets,
+        epoch_callback=lambda epoch, record: calls.append(
+            (epoch, record["val_auc_macro"])
+        ),
+    )
+
+    assert [epoch for epoch, _ in calls] == [1, 2, 3]
+    assert all(0.0 <= value <= 1.0 for _, value in calls)
+
+
+def test_exception_from_callback_stops_training(make_args, fake_tracker, datasets):
+    class Stop(Exception):
+        pass
+
+    def stop_at_two(epoch, record):
+        if epoch == 2:
+            raise Stop
+
+    tracker = fake_tracker
+    with pytest.raises(Stop):
+        train(
+            make_args(epochs=4),
+            tracker,
+            evaluate_test=False,
+            log_model=False,
+            epoch_callback=stop_at_two,
+            datasets=datasets,
+        )
+    # Metrics epoch 2 đã log trước khi callback dừng; không có epoch 3, 4.
+    assert tracker.epochs == [1, 2]
+
+
+def test_train_is_reproducible_in_same_process(make_args, run_tuning_train, datasets):
+    first, _ = run_tuning_train(make_args(), datasets)
+    second, _ = run_tuning_train(make_args(), datasets)
+
+    assert first == pytest.approx(second, abs=1e-7)

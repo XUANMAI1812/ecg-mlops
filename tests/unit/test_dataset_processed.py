@@ -1,4 +1,4 @@
-"""Tests for ECGDataset reading data/processed/fold_<k>.npz."""
+"""Kiểm thử ECGDataset đọc dữ liệu đã tiền xử lý data/processed/fold_<k>.npz."""
 
 import importlib.util
 from pathlib import Path

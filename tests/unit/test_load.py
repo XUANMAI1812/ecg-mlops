@@ -1,8 +1,7 @@
 """Kiểm thử đọc metadata, đọc bản ghi WFDB và kiểm tra tín hiệu.
 
 Toàn bộ dữ liệu ở đây là dữ liệu tổng hợp (giả lập), KHÔNG phải PTB-XL; các test này
-không thay thế việc chạy khảo sát trên dữ liệu thật
-TODO: bổ sung kiểm thử trên một mẫu nhỏ PTB-XL thật khi có pipeline tiền xử lý
+không thay thế việc chạy khảo sát trên dữ liệu thật.
 """
 
 import sys
@@ -113,8 +112,21 @@ def test_validate_rejects_wrong_lead_count(fake_ptbxl):
     signal, fields = load_record(fake_ptbxl, "records100/00000/00001_lr")
     with pytest.raises(ValueError, match="shape"):
         validate_signal(signal[:, :11], fields, 100)
-    with pytest.raises(ValueError, match="tên chuyển đạo"):
+    with pytest.raises(ValueError, match="tên đạo trình"):
         validate_signal(signal, dict(fields, sig_name=LEADS[:11]), 100)
+
+
+def test_validate_rejects_wrong_lead_order(fake_ptbxl):
+    signal, fields = load_record(fake_ptbxl, "records100/00000/00001_lr")
+    swapped = [LEADS[1], LEADS[0], *LEADS[2:]]
+    with pytest.raises(ValueError, match="thứ tự đạo trình"):
+        validate_signal(signal, dict(fields, sig_name=swapped), 100)
+
+
+def test_validate_accepts_lowercase_lead_names(fake_ptbxl):
+    signal, fields = load_record(fake_ptbxl, "records100/00000/00001_lr")
+    mixed = ["I", "II", "III", "aVR", "aVL", "aVF", *LEADS[6:]]
+    validate_signal(signal, dict(fields, sig_name=mixed), 100)  # không raise
 
 
 def test_validate_rejects_wrong_fs(fake_ptbxl):

@@ -1,7 +1,7 @@
 """Đăng ký model của một run MLflow vào Model Registry và gắn alias.
 
 Các bước:
-1. Đọc file ngưỡng D7 và kiểm tra trường run_id trùng --run-id.
+1. Đọc file ngưỡng riêng từng lớp và kiểm tra trường run_id trùng --run-id.
 2. Ghi ngưỡng vào chính run đó thành artifact serving/thresholds.json, để
    service nạp version nào thì đọc đúng bộ ngưỡng của version đó.
 3. Đăng ký logged model duy nhất của run thành một version của --name. Nếu run
@@ -45,7 +45,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--thresholds",
         required=True,
-        help="File JSON ngưỡng D7 của run này (có trường run_id và thresholds).",
+        help="File JSON ngưỡng từng lớp của run này (có trường run_id và thresholds).",
     )
     parser.add_argument("--name", default=DEFAULT_MODEL_NAME)
     parser.add_argument("--alias", choices=ALIASES, default="staging")

@@ -42,6 +42,7 @@ MODEL_COLUMNS = (*PROB_COLUMNS, "n_positive")
 
 
 def load_features(drift_dir: Path, fold: int) -> pd.DataFrame:
+    """Đọc bảng đặc trưng tín hiệu features_fold_<k>.csv do make_drift_set ghi."""
     path = Path(drift_dir) / f"features_fold_{fold}.csv"
     if not path.is_file():
         raise FileNotFoundError(f"Không thấy {path}; chạy make_drift_set trước")
@@ -53,6 +54,7 @@ def load_features(drift_dir: Path, fold: int) -> pd.DataFrame:
 
 
 def load_signals(drift_dir: Path, fold: int) -> tuple[np.ndarray, np.ndarray]:
+    """Đọc tín hiệu đã tiền xử lý và ecg_id từ fold_<k>.npz của tập drift."""
     path = Path(drift_dir) / f"fold_{fold}.npz"
     if not path.is_file():
         raise FileNotFoundError(f"Không thấy {path}; chạy make_drift_set trước")

@@ -1,4 +1,4 @@
-"""Tests for ECGDataset using synthetic PTB-XL metadata."""
+"""Kiểm thử ECGDataset đọc WFDB thô, dùng metadata PTB-XL giả lập."""
 
 import numpy as np
 import pandas as pd
@@ -9,7 +9,7 @@ from ecg.data.dataset import ECGDataset
 
 @pytest.fixture
 def fake_dataset_files(tmp_path, monkeypatch):
-    """Create synthetic metadata with one labeled and one unlabeled record."""
+    """Tạo metadata giả gồm một bản ghi có nhãn và một bản ghi không có superclass."""
     metadata = pd.DataFrame(
         {
             "ecg_id": [1, 2],

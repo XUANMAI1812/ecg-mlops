@@ -1,12 +1,12 @@
 """Prefect flow: chuẩn bị dữ liệu -> kiểm tra dữ liệu -> huấn luyện -> đánh giá và
-chọn ngưỡng D7 -> kiểm tra run MLflow -> (tuỳ chọn) đăng ký vào Model Registry.
+chọn ngưỡng từng lớp -> kiểm tra run MLflow -> (tuỳ chọn) đăng ký vào Model Registry.
 
 Mặc định (processed=True) bước đầu kéo dữ liệu bằng DVC, chạy lại stage preprocess
 nếu dữ liệu đã cũ, rồi train và evaluate đọc data/processed/fold_<k>.npz.
 processed_dir khác data/processed (ví dụ tập huấn luyện lại do
 ecg.monitoring.make_drift_set tạo): bỏ bước DVC, chỉ kiểm thư mục có đủ fold_1..10.
 processed=False: bỏ bước DVC, đọc WFDB thô và tiền xử lý từng bản ghi khi đọc.
-register_alias="staging": đăng ký model của run kèm ngưỡng D7 vừa chọn và gắn alias.
+register_alias="staging": đăng ký model của run kèm ngưỡng vừa chọn và gắn alias.
 Mỗi bước gọi module của dự án bằng tiến trình con (PYTHONPATH=src), nên flow không
 import code huấn luyện và không cần sửa train.py.
 
@@ -26,7 +26,7 @@ import pandas as pd
 from prefect import flow, get_run_logger, task
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_RECORDS = 21799  # PTB-XL v1.0.3 (D9)
+EXPECTED_RECORDS = 21799  # số dòng ptbxl_database.csv của PTB-XL v1.0.3
 RUN_ID_PATTERN = re.compile(r"^MLflow run: ([0-9a-f]{32})$", re.MULTILINE)
 VERSION_PATTERN = re.compile(r"^Model: models:/\S+@\S+ -> version (\d+)$", re.MULTILINE)
 DEFAULT_PROCESSED_DIR = "data/processed"
@@ -92,6 +92,7 @@ def parse_version(output: str) -> str:
 
 
 def is_default_processed_dir(processed_dir: str) -> bool:
+    """processed_dir có phải data/processed (dữ liệu do DVC quản lý) hay không."""
     return (REPO_ROOT / processed_dir).resolve() == (
         REPO_ROOT / DEFAULT_PROCESSED_DIR
     ).resolve()
@@ -153,6 +154,7 @@ def prepare_data(stage: str = "preprocess") -> bool:
 
 @task
 def check_data(data_dir: str) -> int:
+    """Kiểm metadata PTB-XL có đủ số bản ghi; trả về số bản ghi."""
     path = REPO_ROOT / data_dir
     database = path / "ptbxl_database.csv"
     if not database.is_file():
@@ -197,6 +199,7 @@ def train(
     processed_dir: str | None,
     run_name: str,
 ) -> str:
+    """Chạy ecg.train.train bằng tiến trình con; trả về run_id MLflow."""
     args = [
         "-m",
         "ecg.train.train",
@@ -234,7 +237,7 @@ def evaluate(
     processed_dir: str | None,
     thresholds_path: str,
 ) -> str:
-    """Đánh giá fold 9 và chọn ngưỡng D7; trả về đường dẫn file ngưỡng."""
+    """Đánh giá fold 9 và chọn ngưỡng từng lớp; trả về đường dẫn file ngưỡng."""
     # Cùng batch size, seed, sample_n với train để đánh giá đúng các bản ghi val
     # và ra đúng metric val đã log khi train.
     args = [
@@ -263,6 +266,7 @@ def evaluate(
 
 @task
 def check_run(run_id: str, epochs: int) -> None:
+    """Kiểm run vừa train đủ params, metrics, artifact và model."""
     _run_module(
         [
             "scripts/check_mlflow_run.py",

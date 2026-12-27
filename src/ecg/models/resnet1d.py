@@ -1,4 +1,4 @@
-"""ResNet1D for multi-label ECG classification."""
+"""ResNet1D cho phân loại ECG đa nhãn."""
 
 import torch
 from torch import nn
@@ -10,7 +10,10 @@ NUM_CLASSES = len(SUPERCLASSES)
 
 
 class ResidualBlock1D(nn.Module):
-    """A basic 1D residual block."""
+    """Khối residual cơ bản: 2 lớp Conv1d (kernel 7) cộng nhánh tắt.
+
+    Nhánh tắt dùng Conv1d 1x1 khi đổi số kênh hoặc stride, ngược lại giữ nguyên đầu vào.
+    """
 
     def __init__(
         self,
@@ -70,7 +73,9 @@ class ResidualBlock1D(nn.Module):
 
 
 class ECGResNet1D(nn.Module):
-    """A medium-sized ResNet1D for 12-lead ECG classification."""
+    """ResNet1D cỡ vừa cho ECG 12 đạo trình: stem, 3 tầng x 2 khối residual (32, 64,
+    128 kênh), pooling trung bình toàn cục, lớp tuyến tính ra 5 logits.
+    """
 
     def __init__(self, num_classes: int = NUM_CLASSES) -> None:
         super().__init__()
@@ -121,15 +126,15 @@ class ECGResNet1D(nn.Module):
         return nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Return raw logits with shape [batch_size, num_classes]."""
+        """Trả về logits (chưa qua sigmoid), shape [batch_size, num_classes]."""
         if x.ndim != 3:
             raise ValueError(
-                "Expected input shape [batch_size, 12, time_steps], "
-                f"got {tuple(x.shape)}"
+                f"Đầu vào phải có shape [batch_size, {N_LEADS}, time_steps], "
+                f"nhận {tuple(x.shape)}"
             )
 
         if x.shape[1] != N_LEADS:
-            raise ValueError(f"Expected {N_LEADS} ECG leads, got {x.shape[1]}")
+            raise ValueError(f"Cần {N_LEADS} đạo trình, nhận {x.shape[1]}")
 
         x = self.stem(x)
         x = self.stage1(x)

@@ -1,4 +1,4 @@
-"""Tests for the DVC step and the arguments of flows/train_pipeline.py."""
+"""Kiểm thử bước DVC và tham số các task của flows/train_pipeline.py."""
 
 import importlib.util
 import logging

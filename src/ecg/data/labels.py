@@ -1,8 +1,8 @@
-"""Gán nhãn superclass cho PTB-XL và thống kê phục vụ khảo sát dữ liệu
+"""Gán nhãn superclass cho PTB-XL và thống kê phục vụ khảo sát dữ liệu.
 
 Cách gộp nhãn bám theo example_physionet.py đi kèm dataset: chỉ giữ các mã SCP có
 diagnostic == 1 trong scp_statements.csv, rồi tra cột diagnostic_class. Không lọc theo
-độ chắc chắn (likelihood) của từng mã
+độ chắc chắn (likelihood) của từng mã.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ SUPERCLASSES = ("NORM", "MI", "STTC", "CD", "HYP")
 
 
 def build_code_to_superclass(scp_statements: pd.DataFrame) -> dict[str, str]:
-    """Bảng tra: mã SCP chẩn đoán -> superclass"""
+    """Bảng tra: mã SCP chẩn đoán -> superclass."""
     diag = scp_statements[scp_statements["diagnostic"] == 1].dropna(
         subset=["diagnostic_class"]
     )
@@ -30,7 +30,7 @@ def build_code_to_superclass(scp_statements: pd.DataFrame) -> dict[str, str]:
 def add_superclass_column(
     meta: pd.DataFrame, scp_statements: pd.DataFrame
 ) -> pd.DataFrame:
-    """Thêm cột diagnostic_superclass (list các superclass, đã sắp xếp, không trùng"""
+    """Thêm cột diagnostic_superclass (list các superclass, đã sắp xếp, không trùng)."""
     mapping = build_code_to_superclass(scp_statements)
     out = meta.copy()
     out["diagnostic_superclass"] = out["scp_codes"].apply(
@@ -40,12 +40,13 @@ def add_superclass_column(
 
 
 def count_superclasses(meta: pd.DataFrame) -> pd.Series:
-    """Số bản ghi của mỗi superclass (bản ghi đa nhãn được đếm ở mọi lớp của nó)"""
+    """Số bản ghi của mỗi superclass (bản ghi đa nhãn được đếm ở mọi lớp của nó)."""
     counts = meta["diagnostic_superclass"].explode().dropna().value_counts()
     return counts.reindex(list(SUPERCLASSES), fill_value=0).astype(int)
 
 
 def summarize(meta: pd.DataFrame) -> dict:
+    """Số bản ghi, bệnh nhân, phân bố theo fold và superclass của metadata đã gán nhãn."""
     n_labels = meta["diagnostic_superclass"].apply(len)
     folds_per_patient = meta.groupby("patient_id")["strat_fold"].nunique()
     if "validated_by_human" in meta.columns:
@@ -88,7 +89,7 @@ def main() -> None:
     print("Số bản ghi theo superclass (đa nhãn, tổng có thể lớn hơn số bản ghi):")
     for name in SUPERCLASSES:
         print(f"  {name:<5}: {s['superclass_counts'][name]}")
-    print(f"Bản ghi KHÔNG có superclass nào (D6)     : {s['n_no_superclass']}")
+    print(f"Bản ghi KHÔNG có superclass nào          : {s['n_no_superclass']}")
     print(f"Bản ghi có từ 2 superclass trở lên       : {s['n_multi_label']}")
     if s["human_validated_share_per_fold"] is not None:
         print("Tỉ lệ validated_by_human theo fold:")

@@ -1,4 +1,4 @@
-"""PyTorch Dataset for multi-label PTB-XL classification.
+"""PyTorch Dataset cho bài toán phân loại đa nhãn trên PTB-XL.
 
 Hai cách đọc tín hiệu:
 - processed_dir=None: đọc WFDB thô và tiền xử lý từng bản ghi khi được gọi.

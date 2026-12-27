@@ -1,4 +1,4 @@
-"""Exploratory data analysis for the PTB-XL metadata."""
+"""Khảo sát dữ liệu (EDA) trên metadata PTB-XL: bảng tóm tắt và biểu đồ."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from ecg.data.load import load_metadata, load_scp_statements
 
 
 def run_eda(data_dir: str | Path, output_dir: str | Path) -> dict:
-    """Summarize PTB-XL metadata and save tables and plots."""
+    """Tóm tắt metadata PTB-XL, lưu bảng số liệu và biểu đồ vào output_dir."""
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -32,19 +32,19 @@ def run_eda(data_dir: str | Path, output_dir: str | Path) -> dict:
     meta = add_superclass_column(meta, statements)
     summary = summarize(meta)
 
-    # Save numerical summary.
+    # Tóm tắt dạng số.
     summary_path = output_dir / "summary.json"
     summary_path.write_text(
         json.dumps(summary, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
 
-    # Save superclass counts as CSV.
+    # Số bản ghi theo superclass (CSV).
     counts = pd.Series(summary["superclass_counts"], name="records")
     counts.index.name = "superclass"
     counts.to_csv(output_dir / "superclass_counts.csv")
 
-    # Plot superclass distribution.
+    # Biểu đồ số bản ghi theo superclass.
     fig, ax = plt.subplots(figsize=(8, 5))
     counts.plot(kind="bar", ax=ax)
     ax.set_title("PTB-XL records by diagnostic superclass")
@@ -55,7 +55,7 @@ def run_eda(data_dir: str | Path, output_dir: str | Path) -> dict:
     fig.savefig(output_dir / "superclass_distribution.png", dpi=150)
     plt.close(fig)
 
-    # Plot stratified folds.
+    # Biểu đồ số bản ghi theo strat_fold.
     folds = pd.Series(summary["records_per_fold"], dtype="int64").sort_index()
     fig, ax = plt.subplots(figsize=(8, 5))
     folds.plot(kind="bar", ax=ax)
@@ -67,7 +67,7 @@ def run_eda(data_dir: str | Path, output_dir: str | Path) -> dict:
     fig.savefig(output_dir / "fold_distribution.png", dpi=150)
     plt.close(fig)
 
-    # Plot number of diagnostic superclasses assigned to each record.
+    # Biểu đồ số superclass của mỗi bản ghi.
     label_counts = meta["diagnostic_superclass"].map(len)
     per_record = label_counts.value_counts().sort_index()
     fig, ax = plt.subplots(figsize=(8, 5))
@@ -84,9 +84,7 @@ def run_eda(data_dir: str | Path, output_dir: str | Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Run exploratory data analysis on PTB-XL metadata."
-    )
+    parser = argparse.ArgumentParser(description="Khảo sát metadata PTB-XL.")
     parser.add_argument("--data-dir", default=os.environ.get("PTBXL_DIR"))
     parser.add_argument("--output-dir", default="reports/eda")
     args = parser.parse_args()

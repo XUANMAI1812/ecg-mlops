@@ -2,14 +2,14 @@
 
 Mặc định kiểm tra run mới nhất của experiment; dùng --run-id để chọn run cụ thể.
 Mã thoát 0 khi mọi mục đạt, 1 khi có mục lỗi, 2 khi không kết nối được server
-hoặc không tìm thấy experiment/run
+hoặc không tìm thấy experiment/run.
 
 Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
     python scripts/check_mlflow_run.py
     python scripts/check_mlflow_run.py --experiment ecg-superdiagnostic --min-epochs 5
     python scripts/check_mlflow_run.py --run-id <run_id>
 
-Kiểm tra dự đoán của model cần cài torch (model được lưu bằng PyTorch)
+Kiểm tra dự đoán của model cần cài torch (model được lưu bằng PyTorch).
 """
 
 from __future__ import annotations
@@ -86,6 +86,7 @@ def server_is_reachable(uri: str) -> bool:
 
 
 def find_run(client: mlflow.MlflowClient, experiment_name: str, run_id: str | None):
+    """Run theo run_id, hoặc run mới nhất của experiment khi không truyền run_id."""
     if run_id:
         return client.get_run(run_id)
     experiment = client.get_experiment_by_name(experiment_name)
@@ -102,6 +103,7 @@ def find_run(client: mlflow.MlflowClient, experiment_name: str, run_id: str | No
 
 
 def run_checks(client: mlflow.MlflowClient, run, min_epochs: int) -> dict[str, bool]:
+    """Từng mục kiểm tra -> đạt hay không; model đã log được thử predict với vài cỡ batch."""
     run_id = run.info.run_id
     params = set(run.data.params)
     metrics = set(run.data.metrics)

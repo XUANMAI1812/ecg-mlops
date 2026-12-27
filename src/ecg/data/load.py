@@ -1,4 +1,4 @@
-"""Đọc metadata và tín hiệu của PTB-XL (v1.0.3), kèm kiểm tra tín hiệu sau khi đọc"""
+"""Đọc metadata và tín hiệu của PTB-XL (v1.0.3), kèm kiểm tra tín hiệu sau khi đọc."""
 
 from __future__ import annotations
 
@@ -19,20 +19,21 @@ REQUIRED_DB_COLUMNS = (
     "filename_hr",
 )
 
-# Theo trang dataset: mỗi bản ghi 10 giây, 12 chuyển đạo
+# Theo trang PTB-XL: mỗi bản ghi 10 giây, 12 đạo trình, thứ tự cố định như dưới.
 RECORD_SECONDS = 10
-N_LEADS = 12
+LEAD_NAMES = ("I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2", "V3", "V4", "V5", "V6")
+N_LEADS = len(LEAD_NAMES)
 
 
 def load_metadata(data_dir: str | Path) -> pd.DataFrame:
-    """Đọc ptbxl_database.csv; chỉ mục là ecg_id, scp_codes được đổi thành dict"""
+    """Đọc ptbxl_database.csv; chỉ mục là ecg_id, scp_codes được đổi thành dict."""
     path = Path(data_dir) / "ptbxl_database.csv"
     if not path.is_file():
         raise FileNotFoundError(f"Không thấy {path}. Kiểm tra lại đường dẫn dữ liệu")
     header = pd.read_csv(path, nrows=0)
     if "ecg_id" not in header.columns:
         raise ValueError(
-            f"{path} không có cột ecg_id; file có thể bị hỏng hoặc tải chưa đủ"
+            f"{path} không có cột ecg_id; file có thể bị hỏng hoặc tải chưa đủ. "
             f"Các cột đọc được: {list(header.columns)}"
         )
     df = pd.read_csv(path, index_col="ecg_id")
@@ -44,7 +45,7 @@ def load_metadata(data_dir: str | Path) -> pd.DataFrame:
 
 
 def load_scp_statements(data_dir: str | Path) -> pd.DataFrame:
-    """Đọc scp_statements.csv; chỉ mục là mã SCP (NORM, IMI, ...)"""
+    """Đọc scp_statements.csv; chỉ mục là mã SCP (NORM, IMI, ...)."""
     path = Path(data_dir) / "scp_statements.csv"
     if not path.is_file():
         raise FileNotFoundError(f"Không thấy {path}. Kiểm tra lại đường dẫn dữ liệu")
@@ -52,10 +53,10 @@ def load_scp_statements(data_dir: str | Path) -> pd.DataFrame:
 
 
 def load_record(data_dir: str | Path, filename: str) -> tuple[np.ndarray, dict]:
-    """Đọc một bản ghi WFDB (chưa kiểm tra nội dung tín hiệu)
+    """Đọc một bản ghi WFDB (chưa kiểm tra nội dung tín hiệu).
 
-    filename lấy từ cột filename_lr (100Hz) hoặc filename_hr (500Hz), không có đuôi
-    .dat/.hea. Trả về (tín hiệu shape (số mẫu, 12), dict thông tin của wfdb)
+    filename lấy từ cột filename_lr (100 Hz) hoặc filename_hr (500 Hz), không có đuôi
+    .dat/.hea. Trả về (tín hiệu shape (số mẫu, 12), dict thông tin của wfdb).
     """
     try:
         signal, fields = wfdb.rdsamp(str(Path(data_dir) / filename))
@@ -71,10 +72,8 @@ def validate_signal(signal: np.ndarray, fields: dict, sampling_rate: int) -> Non
     """Kiểm tra một bản ghi đã đọc; sai thì raise ValueError với thông báo cụ thể.
 
     Kiểm tra: shape == (RECORD_SECONDS * sampling_rate, N_LEADS), tần số lấy mẫu trong
-    header khớp sampling_rate, số tên chuyển đạo == N_LEADS, không có NaN/inf
-
-    TODO: chưa kiểm tra tên và thứ tự chuyển đạo (cần xem header thật của PTB-XL ở
-    output mục "Đọc thử một bản ghi" trước khi ghim danh sách)
+    header khớp sampling_rate, tên và thứ tự đạo trình khớp LEAD_NAMES (không phân
+    biệt hoa thường, ví dụ aVR và AVR), không có NaN/inf.
     """
     expected = (RECORD_SECONDS * sampling_rate, N_LEADS)
     if signal.shape != expected:
@@ -83,9 +82,13 @@ def validate_signal(signal: np.ndarray, fields: dict, sampling_rate: int) -> Non
         raise ValueError(
             f"fs trong header là {fields.get('fs')}, kỳ vọng {sampling_rate}"
         )
-    n_names = len(fields.get("sig_name") or [])
-    if n_names != N_LEADS:
-        raise ValueError(f"header có {n_names} tên chuyển đạo, kỳ vọng {N_LEADS}")
+    names = [str(name).upper() for name in fields.get("sig_name") or []]
+    if len(names) != N_LEADS:
+        raise ValueError(f"header có {len(names)} tên đạo trình, kỳ vọng {N_LEADS}")
+    if tuple(names) != LEAD_NAMES:
+        raise ValueError(
+            f"tên hoặc thứ tự đạo trình {names}, kỳ vọng {list(LEAD_NAMES)}"
+        )
     n_nan = int(np.isnan(signal).sum())
     n_inf = int(np.isinf(signal).sum())
     if n_nan or n_inf:
@@ -95,7 +98,7 @@ def validate_signal(signal: np.ndarray, fields: dict, sampling_rate: int) -> Non
 def load_validated_record(
     data_dir: str | Path, filename: str, sampling_rate: int
 ) -> tuple[np.ndarray, dict]:
-    """Đọc một bản ghi rồi kiểm tra bằng validate_signal"""
+    """Đọc một bản ghi rồi kiểm tra bằng validate_signal."""
     signal, fields = load_record(data_dir, filename)
     try:
         validate_signal(signal, fields, sampling_rate)
@@ -137,7 +140,7 @@ def main() -> None:
     print(f"min / max    : {float(signal.min()):.3f} / {float(signal.max()):.3f}")
     print(f"scp_codes    : {row['scp_codes']}")
     print(f"strat_fold   : {row['strat_fold']}")
-    print("validate     : OK (shape, fs, số chuyển đạo, không NaN/inf)")
+    print("validate     : OK (shape, fs, tên đạo trình, không NaN/inf)")
 
 
 if __name__ == "__main__":

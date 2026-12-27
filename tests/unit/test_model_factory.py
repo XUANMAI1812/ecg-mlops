@@ -46,7 +46,7 @@ def test_build_model_normalizes_name():
 
 
 def test_build_model_rejects_unsupported_name():
-    with pytest.raises(ValueError, match="Unsupported model"):
+    with pytest.raises(ValueError, match="Không hỗ trợ model"):
         build_model("unknown")
 
 

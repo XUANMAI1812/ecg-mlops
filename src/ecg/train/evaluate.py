@@ -11,11 +11,10 @@ ecg.monitoring.make_drift_set) phải đặt tên artifact riêng bằng --artif
 trong JSON ghi rõ dữ liệu đã dùng.
 
 Ngưỡng mặc định 0,5 cho mọi lớp. Truyền --thresholds <file.json> để dùng ngưỡng
-D7 riêng cho từng lớp (chọn trên fold 9); trường run_id trong file phải trùng
---run-id.
+riêng cho từng lớp (chọn trên fold 9); trường run_id trong file phải trùng --run-id.
 
---save-thresholds <file.json> (chỉ với --split val): chọn ngưỡng D7 trên fold 9 bằng
-select_thresholds, ghi file có run_id (dùng được ngay với --thresholds và
+--save-thresholds <file.json> (chỉ với --split val): chọn ngưỡng riêng từng lớp trên
+fold 9 bằng select_thresholds, ghi file có run_id (dùng được ngay với --thresholds và
 scripts/register_model.py) và log file đó vào evaluation/ của run.
 
 Ví dụ (từ gốc repo, venv đã kích hoạt, MLflow server đang chạy):
@@ -63,7 +62,8 @@ def select_thresholds(
 ) -> dict[str, float]:
     """Chọn ngưỡng tối đa F1 riêng cho từng lớp.
 
-    Nếu nhiều ngưỡng có F1 bằng nhau, chọn ngưỡng gần 0.5 nhất.
+    Quét ngưỡng 0,05-0,95 bước 0,01 (mặc định). Nếu nhiều ngưỡng có F1 bằng nhau,
+    chọn ngưỡng gần 0,5 nhất.
     Nếu khoảng cách bằng nhau, chọn ngưỡng thấp hơn.
     """
     if targets.shape != probabilities.shape or targets.shape[1:] != (
@@ -163,7 +163,7 @@ def validate_thresholds(thresholds: dict[str, float]) -> dict[str, float]:
 
 
 def load_thresholds(path: str | Path, run_id: str | None = None) -> dict[str, float]:
-    """Đọc ngưỡng D7 từ file JSON.
+    """Đọc ngưỡng riêng từng lớp từ file JSON.
 
     Nếu truyền run_id, trường run_id trong file phải trùng để tránh dùng nhầm
     ngưỡng của model khác.
@@ -214,13 +214,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--thresholds",
         default=None,
-        help="Đường dẫn file JSON chứa ngưỡng D7 riêng cho từng lớp.",
+        help="Đường dẫn file JSON chứa ngưỡng riêng cho từng lớp.",
     )
     parser.add_argument(
         "--save-thresholds",
         default=None,
         help=(
-            "Chọn ngưỡng D7 trên fold 9 và ghi ra file JSON này (chỉ với --split val)."
+            "Chọn ngưỡng từng lớp trên fold 9 và ghi ra file JSON này (chỉ với --split val)."
         ),
     )
     parser.add_argument(
@@ -354,7 +354,7 @@ def write_thresholds(
     thresholds: dict[str, float],
     processed_dir: str | None,
 ) -> Path:
-    """Ghi file ngưỡng D7 theo định dạng load_thresholds đọc được."""
+    """Ghi file ngưỡng theo định dạng load_thresholds đọc được."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     content = {
@@ -465,7 +465,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.save_thresholds is not None:
         values = " ".join(f"{name}={selected[name]:.2f}" for name in SUPERCLASSES)
-        print(f"Ngưỡng D7: {values}")
+        print(f"Ngưỡng từng lớp: {values}")
         print(f"Thresholds: {saved}")
         print(f"Artifact: evaluation/{copy.name}")
 

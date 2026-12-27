@@ -1,4 +1,8 @@
-"""Preprocess PTB-XL into one compressed NPZ file per stratified fold."""
+"""Tiền xử lý PTB-XL thành một file NPZ nén cho mỗi strat_fold (stage DVC preprocess).
+
+Mỗi file data/processed/fold_<k>.npz gồm signals (N, 12, 1000) float32, ecg_ids và
+các tham số lọc đã dùng (sampling_rate, lowcut, highcut, order).
+"""
 
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ def preprocess_fold(
     order: int,
     target_rate: int,
 ) -> None:
-    """Preprocess one fold and save signals with their ECG IDs."""
+    """Tiền xử lý một fold, lưu tín hiệu kèm ecg_id của từng bản ghi."""
     fold_metadata = metadata.loc[metadata["strat_fold"] == fold]
 
     if fold_metadata.empty:
@@ -60,7 +64,7 @@ def preprocess_fold(
 
         if (position + 1) % 250 == 0 or position + 1 == len(fold_metadata):
             print(
-                f"Fold {fold}: {position + 1}/{len(fold_metadata)} records processed",
+                f"Fold {fold}: đã xử lý {position + 1}/{len(fold_metadata)} bản ghi",
                 flush=True,
             )
 
@@ -76,7 +80,7 @@ def preprocess_fold(
     )
 
     print(
-        f"Saved {output_path}: "
+        f"Đã lưu {output_path}: "
         f"signals={signals.shape}, dtype={signals.dtype}, "
         f"ecg_ids={ecg_ids.shape}",
         flush=True,
@@ -85,7 +89,7 @@ def preprocess_fold(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Preprocess PTB-XL into 10 fold-specific NPZ files."
+        description="Tiền xử lý PTB-XL thành 10 file NPZ theo strat_fold."
     )
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw/ptb-xl"))
     parser.add_argument("--output-dir", type=Path, default=Path("data/processed"))
@@ -106,7 +110,7 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     metadata = load_metadata(args.raw_dir)
 
-    print(f"Total records: {len(metadata)}", flush=True)
+    print(f"Tổng số bản ghi: {len(metadata)}", flush=True)
 
     folds = [args.fold] if args.fold is not None else range(1, 11)
     for fold in folds:
@@ -122,9 +126,9 @@ def main() -> None:
         )
 
     if args.fold is None:
-        print("Preprocessing completed for all 10 folds.", flush=True)
+        print("Đã tiền xử lý xong cả 10 fold.", flush=True)
     else:
-        print(f"Preprocessing completed for fold {args.fold}.", flush=True)
+        print(f"Đã tiền xử lý xong fold {args.fold}.", flush=True)
 
 
 if __name__ == "__main__":
